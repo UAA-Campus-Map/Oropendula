@@ -1353,6 +1353,10 @@
           <div id="graph-stats" class="info-value" style="color:var(--muted);font-size:0.75rem">Not built</div>
           <div class="info-label" style="margin-top:8px">Debug</div>
           <label class="switch-row">
+            <span>Show particle cloud (debug)</span>
+            <input type="checkbox" id="particles-toggle" class="switch" />
+          </label>
+          <label class="switch-row">
             <span>Show regions (debug)</span>
             <input type="checkbox" id="regions-toggle" class="switch" />
           </label>
@@ -1628,6 +1632,7 @@
     let destinationRevealed = false;
     let is3D = false;            // starts in 2D; toggled by the view button
     let showRegions = false;     // DEBUG: watershed region overlay (Advanced -> Debug)
+    let showParticles = false;   // DEBUG: particle dots (production shows the accuracy radius)
     let headingLockEnabled = false;  // DEBUG: camera bearing follows the compass
     let lastHeadingLockPaint = -Infinity;
     // Building labels appear at/above this zoom; collision handling hides any
@@ -1753,6 +1758,7 @@
     }
     const graphStats = document.getElementById('graph-stats');
     const regionsToggle = document.getElementById('regions-toggle');
+    const particlesToggle = document.getElementById('particles-toggle');
     const headingLockToggle = document.getElementById('heading-lock-toggle');
     const calStateIcon = document.getElementById('cal-state-icon');
     const headingTrimEl = document.getElementById('heading-trim');
@@ -1839,6 +1845,7 @@
       applyRotationMode();
       applyFloorFilter(currentFloorId());
       applyLiveMode();
+      if (!is3D && showParticles) updateParticles(true);
       if (is3D) { ensureLive3D(); refreshLive3D(); }
       renderRoute();
     }
@@ -1984,6 +1991,16 @@
     regionsToggle.addEventListener('change', () => {
       showRegions = regionsToggle.checked;
       updateRegionOverlay();
+    });
+    // DEBUG: particle cloud. The production position indicator is the accuracy
+    // radius; the dots are diagnostic and off by default.
+    particlesToggle.addEventListener('change', () => {
+      showParticles = particlesToggle.checked;
+      if (showParticles) updateParticles(true);
+      else if (map.getLayer('pdr-particles')) {
+        map.setLayoutProperty('pdr-particles', 'visibility', 'none');
+        map.getSource('pdr-particles')?.setData({ type: 'FeatureCollection', features: [] });
+      }
     });
     // DEBUG: keep the camera bearing on the live compass heading (any view,
     // with or without Follow). Follow's own loop honours the same flag.
@@ -4634,13 +4651,13 @@
       }
     }
 
-    // --- particle cloud overlay (the live position indicator) ---------------
+    // --- particle cloud overlay (DEBUG) -------------------------------------
     // Draws the PDR particle filter's cloud - where the pedestrian *could* be -
-    // as dots sized/darkened by particle weight. This is the production
-    // position indicator (it replaced the old accuracy circle). Created lazily
-    // (the style may still be loading when the first estimate arrives) and
-    // refreshed on every estimate; the WHOLE cloud is drawn, only the update
-    // rate is throttled so it never keeps up with the sensors.
+    // as dots sized/darkened by particle weight. Production shows the accuracy
+    // radius instead (updateAccuracyRadius); these dots are a diagnostic
+    // overlay behind Advanced Settings -> Debug -> Show particle cloud.
+    // Created lazily and refreshed on every estimate; the WHOLE cloud is drawn,
+    // only the update rate is throttled so it never keeps up with the sensors.
     let lastParticlePaint = -Infinity;
     let lastParticleVersion = -1;
     const PARTICLE_PAINT_MS = 100;
@@ -4666,15 +4683,17 @@
           },
         });
         // Flat dots read wrong under a pitched 3D view (they sit at ground
-        // level, not the selected floor); show them in 2D only.
-        map.setLayoutProperty('pdr-particles', 'visibility', is3D ? 'none' : 'visible');
+        // level, not the selected floor); show them in 2D only, and only when
+        // the debug toggle is on.
+        map.setLayoutProperty('pdr-particles', 'visibility',
+          (!is3D && showParticles) ? 'visible' : 'none');
       } catch { /* style not ready; the next estimate retries */ }
     }
 
     function updateParticles(force = false) {
-      // The layer is hidden in 3D (flat dots read wrong under a pitch), so
-      // don't build or upload the cloud at all while it is not visible.
-      if (is3D) return;
+      // Hidden in 3D and unless the debug toggle is on: don't build or upload
+      // the cloud at all while it is not visible.
+      if (!showParticles || is3D) return;
       const filter = locator?.filter;
       // A GPS-only estimate (or a repeated render) does not move the PDR
       // cloud; skip the O(count) rebuild + map upload unless it changed.
@@ -4700,6 +4719,57 @@
       src.setData({ type: 'FeatureCollection', features });
     }
 
+    // --- 2D accuracy radius (production live-position indicator) ------------
+    // A translucent disc centred on the estimate. Its radius is the particle
+    // filter's own RMS spread (`est.spreadM`), so it shrinks as the cloud
+    // converges and grows when it diffuses; GPS-only estimates fall back to
+    // the fix accuracy. The 3D avatar carries the same disc.
+    const ACCURACY_MIN_M = 0.75;
+    const ACCURACY_MAX_M = 80;
+    function ensureAccuracyLayer() {
+      if (!map.getSource('location-radius')) {
+        map.addSource('location-radius', {
+          type: 'geojson', data: { type: 'FeatureCollection', features: [] },
+        });
+      }
+      const before = map.getLayer('navigation-route') ? 'navigation-route'
+        : map.getLayer('pdr-particles') ? 'pdr-particles' : undefined;
+      if (!map.getLayer('location-radius')) {
+        map.addLayer({
+          id: 'location-radius',
+          type: 'fill',
+          source: 'location-radius',
+          paint: { 'fill-color': '#4a90e2', 'fill-opacity': 0.12 },
+        }, before);
+      }
+      if (!map.getLayer('location-radius-outline')) {
+        map.addLayer({
+          id: 'location-radius-outline',
+          type: 'line',
+          source: 'location-radius',
+          paint: { 'line-color': '#2f6fb5', 'line-width': 1.5, 'line-opacity': 0.6 },
+        }, before);
+      }
+    }
+    function updateAccuracyRadius(est) {
+      if (!est) return;
+      const radiusM = Number.isFinite(est.spreadM) ? est.spreadM
+        : Number.isFinite(est.accuracyM) ? est.accuracyM : null;
+      if (radiusM == null) return;
+      try {
+        ensureAccuracyLayer();
+        const radius = Math.max(ACCURACY_MIN_M, Math.min(radiusM, ACCURACY_MAX_M));
+        const disc = turf.circle([est.lon, est.lat], radius, { steps: 48, units: 'meters' });
+        map.getSource('location-radius')?.setData({
+          type: 'FeatureCollection', features: [disc],
+        });
+        const vis = is3D ? 'none' : 'visible';
+        for (const id of ['location-radius', 'location-radius-outline']) {
+          if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', vis);
+        }
+      } catch { /* style not ready; the next estimate retries */ }
+    }
+
     function renderEstimate(est) {
       if (!est) return;
       if (!positionSeeded) return;   // no absolute fix yet - don't move the marker
@@ -4710,6 +4780,7 @@
       if (followActive() && !followFraming) startFollowLoop();
       if (livePosMarker) livePosMarker.setLngLat(ll);
       updateParticles();
+      updateAccuracyRadius(est);
       updateHeadingLine();   // keep the 4 m heading line attached to the marker
       // 3D: the same estimate as a blocky avatar extrusion on the selected
       // floor (DOM markers cannot be lifted). 2D keeps the DOM pin and the
@@ -4828,8 +4899,9 @@
           low: 1.1, high: 1.4,
         });
       }
-      if (est.accuracyM >= AVATAR_DISC_MIN_ACC_M) {
-        const disc = turf.circle(ll, Math.min(est.accuracyM, AVATAR_DISC_MAX_M),
+      const discRadiusM = Number.isFinite(est.spreadM) ? est.spreadM : est.accuracyM;
+      if (discRadiusM >= AVATAR_DISC_MIN_ACC_M) {
+        const disc = turf.circle(ll, Math.min(discRadiusM, AVATAR_DISC_MAX_M),
           { steps: 48, units: 'meters' });
         parts.push({
           kind: 'accuracy', color: AVATAR_COLOR,
@@ -4895,8 +4967,12 @@
     /** 2D: DOM pin + flat circles. 3D: the floor-pinned avatar extrusions. */
     function applyLiveMode() {
       if (livePosMarker) livePosMarker.getElement().style.display = is3D ? 'none' : '';
-      for (const id of ['location-heading-outline', 'pdr-particles']) {
+      for (const id of ['location-heading-outline', 'location-radius', 'location-radius-outline']) {
         if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', is3D ? 'none' : 'visible');
+      }
+      if (map.getLayer('pdr-particles')) {
+        map.setLayoutProperty('pdr-particles', 'visibility',
+          (!is3D && showParticles) ? 'visible' : 'none');
       }
       for (const id of ['campus-3d-live', 'campus-3d-live-accuracy']) {
         if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', is3D ? 'visible' : 'none');
@@ -5003,8 +5079,8 @@
         applyHeadingLock();
       }
 
-      // (The old accuracy circle was replaced by the particle cloud, which
-      // renderEstimate refreshes from the filter.)
+      // (The live indicator is the accuracy radius; renderEstimate refreshes it
+      // from the arbiter estimate. The particle dots are a debug overlay.)
 
       // Feed GPS to the arbiter too; if PDR is currently more accurate the
       // marker will be re-rendered from the filter instead.
@@ -5070,13 +5146,8 @@
       }
       livePosMarker = new maplibregl.Marker().setLngLat([0, 0]).addTo(map);
 
-      // The old accuracy circle is gone - the particle cloud (pdr-particles)
-      // is the position indicator now (created in ensureParticleLayer).
-      if (map.getSource('location-radius')) {
-        map.removeLayer('location-radius-outline');
-        map.removeLayer('location-radius');
-        map.removeSource('location-radius');
-      }
+      // The 2D accuracy radius is the production position indicator; it is
+      // created lazily by updateAccuracyRadius (the particle cloud is debug).
 
       if (map.getSource('location-heading')) {
         map.removeLayer('location-heading-outline');

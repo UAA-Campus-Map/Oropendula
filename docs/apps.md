@@ -199,8 +199,12 @@ still open calibration manually from Advanced Settings.
   honours the flag; otherwise the bearing is nudged from the heading stream
   (throttled to 20 Hz). Rotation gestures are disabled while locked, and
   turning it off returns 2D to north-up. Session-only, off by default.
-- The particle cloud is the production position indicator (`pdr-particles`),
-  drawn from `ParticleFilter.points()`.
+- The live position indicator is the **accuracy radius** (`location-radius`
+  fill/outline), drawn from the particle filter's own RMS spread
+  (`est.spreadM`, so it shrinks as the cloud converges), falling back to
+  `est.accuracyM` for GPS-only estimates. Radius is clamped 0.75–80 m. The PDR
+  particle cloud (`pdr-particles`) is a **debug overlay**, off by default:
+  Advanced Settings → Debug → *Show particle cloud (debug)*.
 - **Cached graphs:** boot fetches each building's `graphUrl` bundle in parallel,
   gunzips/decodes it, and rehydrates a `graphFromState` graph. Each floor block
   stores a `sourceHash` of the wall/door inputs; a missing, corrupt,

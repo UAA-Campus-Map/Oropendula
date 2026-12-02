@@ -1283,14 +1283,18 @@ Hard-won notes:
   (between buttons, and beside the shorter ones under the wide search row) used
   to swallow taps and pinch/rotate gestures, so map gestures did not work in
   those areas. Any new overlay must follow the same pattern.
-- The PDR **particle cloud is the production position indicator**
+- The **accuracy radius is the production position indicator**
+  (`location-radius` fill/outline), using the particle filter's own RMS spread
+  (`est.spreadM`, falling back to `est.accuracyM` for GPS-only estimates;
+  clamped 0.75–80 m), refreshed from `renderEstimate`. It therefore shrinks and
+  grows with the cloud itself. The PDR **particle cloud is a debug overlay**
   (`pdr-particles` circle layer, fed by `ParticleFilter.points()`): one dot per
   particle, larger/darker with weight, so map-matching is visible as the cloud
-  squeezing into corridors. It **replaced the old accuracy circle**
-  (`location-radius` fill/outline, now removed). Created lazily in
-  `ensureParticleLayer()` (retried while the style loads) and refreshed from
-  `renderEstimate`, for both GPS and PDR sources. 2D only - flat dots sit at
-  ground level and read wrong under a pitched 3D view (the 3D avatar remains).
+  squeezing into corridors. It is off by default and enabled at Advanced
+  Settings → Debug → **Show particle cloud (debug)**. Created lazily in
+  `ensureParticleLayer()` (retried while the style loads). 2D only - flat dots
+  sit at ground level and read wrong under a pitched 3D view (the 3D avatar
+  remains, with its own spread-sized accuracy disc).
   **Performance**: map source updates are throttled (`PARTICLE_PAINT_MS = 100`)
   but the WHOLE cloud is drawn (no sub-sampling), so map rendering never keeps
   up with the sensors. The filter itself is cheap (~1 us/particle/step).
