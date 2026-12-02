@@ -1868,6 +1868,9 @@
       }, segmentWalkable);
       headingSnapper.reset();
       setCorridorBadge(false);
+      // A manual pin move is a new position context: re-plan immediately
+      // instead of waiting for the 3 m / 5 s live-reroute throttle.
+      lastReroute = null;
       renderEstimate(locator.arbiter.estimate(performance.now()));
       statusText.textContent = `Anchored here (${locator.building.id} ${locator.floor.floorId})`;
       updateAutocalUI();   // refresh the walking-model panel / step length
@@ -3315,11 +3318,6 @@
     let lastRoute = null;
     let lastRouteRequest = null;   // {startLL, endLL, opts} for block-and-reroute
     const blockedPortals = new Set();   // portal keys blocked this session
-    // A floor change moves the locator and the estimate across floors in the
-    // same update; one live re-plan can fail transiently. Keep the last good
-    // route through that, and only clear it after a sustained failure.
-    let rerouteFailStreak = 0;
-    let rerouteFailSince = 0;
     let lastReroute = null;   // {ll, t}
     let reroutePending = false;
 
@@ -3640,8 +3638,6 @@
     function showRoute(route) {
       route = applyPersonalWalkTime(route);
       lastRoute = route;
-      rerouteFailStreak = 0;   // a fresh route restarts the transient-failure grace
-      rerouteFailSince = 0;
       lastReroute = null;   // a freshly set route re-anchors the live re-route
       const routeCard = document.getElementById('route-card');
       const routeTitle = document.getElementById('route-title');
@@ -4487,8 +4483,6 @@
         const route = planRoute(from, [dest.lng, dest.lat],
           { startFloor, endFloor: destinationFloor });
         if (route) {
-          rerouteFailStreak = 0;
-          rerouteFailSince = 0;
           lastRoute = applyPersonalWalkTime(route);
           renderRoute();
           const meta = document.getElementById('route-meta');
@@ -4498,21 +4492,12 @@
             const time = mins > 0 ? `${mins}m ${secs}s` : `${secs}s`;
             meta.textContent = `${distanceText(lastRoute.totalMeters)} · ${time} walk`;
           }
-        } else if (lastRoute) {
-          // Do not drop the route on a transient failure. A floor change
-          // rebinds the locator and the estimate in the same tick, and the
-          // re-plan can fail for one update; clearing lastRoute here made the
-          // route (and its card) vanish until the user pressed Go again.
-          // Keep the last good line, retry on the next update, and clear only
-          // when the failure is sustained (the route really is gone).
-          rerouteFailStreak++;
-          if (!rerouteFailSince) rerouteFailSince = performance.now();
-          if (rerouteFailStreak >= 3 && performance.now() - rerouteFailSince >= 10000) {
-            showRoute(null);
-            rerouteFailStreak = 0;
-            rerouteFailSince = 0;
-          }
         }
+        // No route: keep the last good one. A floor change or a manually
+        // placed pin can make a single re-plan fail transiently; clearing it
+        // here made the route (and card) vanish until the user pressed Go.
+        // The next successful re-plan replaces it, and pressing Go still
+        // clears it deliberately when the destination is truly unreachable.
       };
       if (typeof window.requestIdleCallback === 'function') {
         window.requestIdleCallback(run, { timeout: 500 });
@@ -5612,7 +5597,11 @@
     /** Move the display to a floor level (clamped), re-filtering and redrawing. */
     function setFloor(level) {
       floorLevel = Math.max(1, Math.min(floorLevels.length, level));
-      destinationRevealed = false;   // a manual floor change re-hides an off-floor pin
+      // Keep the destination pin visible while a route is on screen (the
+      // route may legitimately be on another floor and its ghost line is
+      // already shown). A route-less destination can still be re-hidden on an
+      // off-floor view.
+      if (!lastRoute) destinationRevealed = false;
       floorLabel.textContent = floorLabelOf(currentFloorId());
       floorDown.disabled = floorLevel <= 1;
       floorUp.disabled = floorLevel >= floorLevels.length;
@@ -5621,6 +5610,12 @@
       // re-route immediately instead of waiting for the 3 m / 5 s throttle.
       lastReroute = null;
       renderRoute();
+      // A floor change produces no position update while the user is
+      // stationary. Re-plan once the picker's rebind (which runs next) has
+      // settled, so the route never stalls until the next Go press.
+      if (lastRoute && destinationMarker && currentEstimate) {
+        window.setTimeout(() => rerouteFromEstimate(), 0);
+      }
     }
 
     /**

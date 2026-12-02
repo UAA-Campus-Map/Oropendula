@@ -24,7 +24,8 @@ bottom-left action pills, a branded splash, and subtle haptics.
 - **Planning a route never changes the floor** and no longer zooms to the
   destination: it **fits the view to the whole route** (`routeBounds`) and
   reveals the destination pin even when the destination is on another floor
-  (`destinationRevealed`, cleared on the next manual floor change). Tapping a
+  (`destinationRevealed`, kept across floor changes while a route is on screen;
+  a route-less destination pin is re-hidden off-floor). Tapping a
   route step still flies to that step and switches floor.
 - **Crossing a skybridge automatically changes the displayed floor.** When the
   live estimate enters a floor joined to the current one by a skybridge portal,

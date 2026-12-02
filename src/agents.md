@@ -733,11 +733,13 @@ and a learned "mouse sensor"/optical flow was judged the wrong tool for a
   while "Find Path" taps are being picked. Before this, only GPS fixes
   re-routed (with no floor hints) and PDR steps left the line stale indoors.
   A **floor change resets the re-route throttle** so the next estimate re-plans
-  immediately, and a **single failed re-plan keeps the last good route** (only
-  three consecutive failures spanning ≥10 s clear it). A floor change rebinds
-  the locator and the estimate in the same tick, so one plan can fail
-  transiently; clearing the route there made it (and its card) vanish until the
-  user pressed Go again.
+  immediately, and a **failed re-plan keeps the last good route** — the live
+  loop never clears it (pressing Go still clears it deliberately when the
+  destination is unreachable). A floor change rebinds the locator and the
+  estimate in the same tick, so one plan can fail transiently; clearing the
+  route there made it (and its card) vanish until the user pressed Go again. A
+  floor change and a manual pin both reset the throttle and trigger a re-plan,
+  even while the user is stationary (no new position update).
 - **Anchors** are manual: press "I'm Here", then tap the map to place your
   location (not the map centre); the tap re-seeds the particle cloud and resets
   drift. **"I'm Here" cancels GPS** (the user reaches for it when the fix is
