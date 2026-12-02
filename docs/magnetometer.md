@@ -2,6 +2,11 @@
 
 ## What it does
 
+> **Not used by production.** The app runs `createMotion({ fusion: false })`, so
+> it never starts the raw magnetometer and uses the OS-fused absolute heading
+> with legacy smoothing. This module is used by `locate-test.html` and when
+> fusion is explicitly enabled for experiments.
+
 Two pure jobs that keep the compass from lying, extracted from `motion.mjs`
 because they are independently testable and platform-independent:
 

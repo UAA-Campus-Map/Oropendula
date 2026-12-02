@@ -161,7 +161,13 @@ in code, docs, deployment, and import-tool settings.
   route** (no zoom-to-destination), and reveals the destination pin even when it
   is on another floor (`destinationRevealed`); the first-load tour's Next button
   has a deliberate cooldown (2.5 s on the big modal pages, 1 s on the spotlight
-  steps) and greys out while disabled. See `docs/apps.md`.
+  steps) and greys out while disabled. **Desktops get a shorter tour**: the
+  positioning pages (GPS, calibration, correcting yourself) and the GPS
+  spotlight step are skipped, and the GPS control is hidden — the manual pin is
+  the desktop position input. Detection is capability-based (no touch +
+  fine/hover pointer); touch laptops and tablets keep the full tour, and the
+  same check suppresses the auto-opened calibration modal. See
+  `docs/apps.md`.
 - `places.mjs` — place nicknames and the shared room lookup used by
   `app.html`, `places.html`, `roompin.mjs` and smoke: `findBuilding` /
   `splitRoomQuery` / `findRoom` / `findRoomExact` / `doorwayFor`, `normRoom`,
@@ -575,7 +581,13 @@ and a learned "mouse sensor"/optical flow was judged the wrong tool for a
   whenever the corridor snapper is not locked (see the hallway bullet below);
   only the manual trim is fixed.
 - **Compass/gyro fusion and magnetic interference** (`motion.mjs`,
-  `magnetometer.mjs`). The compass is now one *witness*, not truth. The gyro is
+  `magnetometer.mjs`). **Production runs `fusion: false`**: the consistency gate
+  could classify a legitimate compass as "disturbed" and freeze the heading, so
+  `app.html`/`index.html` use the legacy circular smoothing with stale-only gyro
+  bridging. The fusion core and the raw-magnetometer/iron path remain for
+  `locate-test.html` and experiments; pass `fusion: true` to `createMotion` to
+  enable them. The rest of this bullet describes that experimental path.
+  The compass is now one *witness*, not truth. The gyro is
   integrated continuously (with the device rate rotated into the world frame by
   `worldYawRate`, so a tilted phone measures yaw correctly), its bias is learned
   slowly while the compass is trusted and the walker is moving steadily, and a
@@ -595,8 +607,8 @@ and a learned "mouse sensor"/optical flow was judged the wrong tool for a
   GPS course is an independent absolute witness, indoors the heading field is.
   The honest limit: a locally consistent distortion over a whole corridor is
   invisible to the gate and cannot be removed by an iron fit — the plan and GPS
-  remain the absolute references. Kill switch: `?nofusion=1` /
-  `localStorage['pdr-fusion']='off'` reverts to the legacy compass-only smoother.
+  remain the absolute references. The production app passes `fusion: false`, so
+  this path is only active in `locate-test.html` and experiments.
 - **Hallway heading-drift correction** (`CompassSnapper` in `app.html` and
   `index.html`; `HeadingDriftCalibrator` remains the older reference class).
   The compass drifts indoors; a person walking a
@@ -716,6 +728,12 @@ and a learned "mouse sensor"/optical flow was judged the wrong tool for a
   throttled (3 m moved or 5 s elapsed; one route costs ~70 ms) and skipped
   while "Find Path" taps are being picked. Before this, only GPS fixes
   re-routed (with no floor hints) and PDR steps left the line stale indoors.
+  A **floor change resets the re-route throttle** so the next estimate re-plans
+  immediately, and a **single failed re-plan keeps the last good route** (only
+  three consecutive failures spanning ≥10 s clear it). A floor change rebinds
+  the locator and the estimate in the same tick, so one plan can fail
+  transiently; clearing the route there made it (and its card) vanish until the
+  user pressed Go again.
 - **Anchors** are manual: press "I'm Here", then tap the map to place your
   location (not the map centre); the tap re-seeds the particle cloud and resets
   drift. **"I'm Here" cancels GPS** (the user reaches for it when the fix is

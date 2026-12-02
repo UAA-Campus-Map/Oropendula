@@ -133,7 +133,8 @@ spotlights. It runs in this order:
    picker must match the floor the user is actually on; that help text is also on
    the control itself.
 6. **Summary** large modal with three numbered steps: set your position, input
-   your destination, and correct your position/floor as necessary. The
+   your destination, and correct your position/floor as necessary (on desktop
+   the third is dropped: a stationary desktop user does not drift). The
    spotlight’s final **“Next →”** opens this page; **“Start navigating”**
    closes it.
 
@@ -149,6 +150,20 @@ Completion stores `interface-tour` in `localStorage`, so the tour does not
 reappear. Returning users who skipped calibration are still prompted separately
 by `autoOpenCalibrationModal()`.
 
+**Desktop/laptop variant.** Positioning is a phone/tablet feature, so a desktop
+skips pages 2–4 (GPS, calibration, correcting yourself), the GPS spotlight step,
+and the GPS control itself (`#location-btn` is hidden; the manual pin and room
+search are the position inputs). Steps are renumbered contiguously from the
+filtered lists, so the desktop tour is Welcome → the remaining spotlight steps →
+Summary, and the summary drops its third item (correct position/floor while
+walking), leaving two. Detection is capability-based (`isDesktopDevice()`): **no** touch
+points / `ontouchstart` **and** `(any-hover: hover) and (any-pointer: fine)`.
+Touch wins, so tablets (including iPadOS reporting Macintosh, and tablets with a
+trackpad) and touch laptops keep the full tour. The same predicate suppresses
+`autoOpenCalibrationModal()` — the old `min-width: 900px` check wrongly treated
+landscape tablets as desktop and narrow desktop windows as mobile. A desktop can
+still open calibration manually from Advanced Settings.
+
 ### Notable internals
 - **Debug region overlay:** Advanced Settings → **Compass & graph** → *Debug* →
   **Show regions (debug)** paints the watershed room/corridor territories in 4
@@ -156,6 +171,12 @@ by `autoOpenCalibrationModal()`.
   actually walk are coloured — walls, clearance, courtyards and outside bands
   stay transparent. Visual aid only — no labels or boundaries, off by default,
   hidden in 3D.
+- **Debug heading lock:** Advanced Settings → **Compass & graph** → *Debug* →
+  **Lock rotation to heading (debug)** keeps the camera bearing on the live
+  compass heading in both 2D and 3D, with or without Follow. Follow's rAF loop
+  honours the flag; otherwise the bearing is nudged from the heading stream
+  (throttled to 20 Hz). Rotation gestures are disabled while locked, and
+  turning it off returns 2D to north-up. Session-only, off by default.
 - The particle cloud is the production position indicator (`pdr-particles`),
   drawn from `ParticleFilter.points()`.
 - **Cached graphs:** boot fetches each building's `graphUrl` bundle in parallel,

@@ -1330,6 +1330,10 @@
             <span>Show regions (debug)</span>
             <input type="checkbox" id="regions-toggle" class="switch" />
           </label>
+          <label class="switch-row">
+            <span>Lock rotation to heading (debug)</span>
+            <input type="checkbox" id="heading-lock-toggle" class="switch" />
+          </label>
           <button id="cal-advanced-back" class="cal-btn" style="width:100%">Back</button>
         </div>
       </div>
@@ -1457,7 +1461,7 @@
                 <span>Search for a place by name, building code, or room.</span>
               </div>
             </li>
-            <li class="tour-step-item">
+            <li class="tour-step-item" data-phone-only>
               <span class="tour-step-num">3</span>
               <div>
                 <strong>Correct your position and floor number as
@@ -1554,7 +1558,6 @@
     import { loadOsmShapes } from './osm.mjs';
     import { metresPerDegree, makeToLL } from './geo.mjs';
     import { createMotion, StepLengthModel, wrapAngle } from './motion.mjs';
-    import { MagnetometerCalibration } from './magnetometer.mjs';
     import { GpsStepCalibrator } from './autocal.mjs';
     import { AnchorStepCalibrator } from './anchorcal.mjs';
     import { ParticleFilter, corridorAxis } from './locate.mjs';
@@ -1597,6 +1600,8 @@
     let destinationRevealed = false;
     let is3D = false;            // starts in 2D; toggled by the view button
     let showRegions = false;     // DEBUG: watershed region overlay (Advanced -> Debug)
+    let headingLockEnabled = false;  // DEBUG: camera bearing follows the compass
+    let lastHeadingLockPaint = -Infinity;
     // Building labels appear at/above this zoom; collision handling hides any
     // label that would squish into another. Adjust this single constant.
     const BUILDING_LABEL_MIN_ZOOM = 15.5;
@@ -1709,6 +1714,7 @@
     }
     const graphStats = document.getElementById('graph-stats');
     const regionsToggle = document.getElementById('regions-toggle');
+    const headingLockToggle = document.getElementById('heading-lock-toggle');
     const calStateIcon = document.getElementById('cal-state-icon');
     const headingTrimEl = document.getElementById('heading-trim');
     const headingTrimValEl = document.getElementById('heading-trim-val');
@@ -1746,16 +1752,10 @@
         closeCalModal();
       }
     });
-    // If the viewport grows to desktop while the modal is open, drop it.
-    const desktopMq = window.matchMedia('(min-width: 900px)');
-    desktopMq.addEventListener?.('change', (e) => {
-      if (e.matches && !calModal.hidden) {
-        calModal.hidden = true;
-        document.getElementById('cal-guide').hidden = true;
-        clearCalFlags();
-        if (tourStage === 'calibration') showTourPage('correction');
-      }
-    });
+    // Desktop detection is capability-based (see isDesktopDevice), not width:
+    // the old width listener dropped calibration when a tablet rotated to a
+    // landscape viewport >=900px. The modal is now only auto-opened on
+    // phone/tablet devices, and a user may still open it manually.
 
     locationBtn.addEventListener('click', startLiveLocate);
     viewBtn.addEventListener('click', () => { is3D = !is3D; applyViewMode(); });
@@ -1771,11 +1771,12 @@
     function followActive() { return followMode && !followPaused; }
 
     /**
-     * Rotation gestures: available in 3D only, and never while Follow owns
-     * the bearing - a gesture would fight the follow loop every frame.
+     * Rotation gestures: available in 3D only, and never while Follow or the
+     * debug heading lock owns the bearing - a gesture would fight the program
+     * that drives the camera.
      */
     function applyRotationMode() {
-      if (is3D && !followActive()) {
+      if (is3D && !followActive() && !headingLockEnabled) {
         map.dragRotate?.enable?.();
         map.touchZoomRotate?.enableRotation?.();
       } else {
@@ -1788,10 +1789,13 @@
     function applyViewMode() {
       viewBtn.textContent = is3D ? '3D' : '2D';
       viewBtn.classList.toggle('active', is3D);
+      // The debug heading lock owns the bearing in either view; without it 3D
+      // keeps the current rotation and 2D is north-up.
+      const lockBearing = headingLockEnabled ? (lastHeadingDeg ?? map.getBearing()) : null;
       if (is3D) {
-        map.easeTo({ pitch: 50, bearing: map.getBearing(), duration: 500 });
+        map.easeTo({ pitch: 50, bearing: lockBearing ?? map.getBearing(), duration: 500 });
       } else {
-        map.easeTo({ pitch: 0, bearing: 0, duration: 500 });
+        map.easeTo({ pitch: 0, bearing: lockBearing ?? 0, duration: 500 });
       }
       applyRotationMode();
       applyFloorFilter(currentFloorId());
@@ -1939,6 +1943,17 @@
       showRegions = regionsToggle.checked;
       updateRegionOverlay();
     });
+    // DEBUG: keep the camera bearing on the live compass heading (any view,
+    // with or without Follow). Follow's own loop honours the same flag.
+    headingLockToggle.addEventListener('change', () => {
+      headingLockEnabled = headingLockToggle.checked;
+      applyRotationMode();          // gestures off while the lock owns bearing
+      if (headingLockEnabled) {
+        applyHeadingLock(true);
+      } else if (!is3D && !followActive()) {
+        map.easeTo({ bearing: 0, duration: 400 });   // back to north-up 2D
+      }
+    });
     document.getElementById('portal-ignore-select').addEventListener('change', () => {
       // The dropdown names the ONLY type to use; the router takes the type to
       // IGNORE, so invert it ("Stairs only" -> ignore elevators).
@@ -2032,7 +2047,7 @@
       try { sessionStorage.setItem('cal-modal-dismissed', '1'); } catch (e) { /* ignore */ }
       // The first-run tour opens calibration as one of its pages; resume the
       // next tour page when the calibration modal closes.
-      if (tourStage === 'calibration') showTourPage('correction');
+      if (tourStage === 'calibration') resumeTourAfterCalibration();
       // If a first-time visitor opened calibration from the menu before the
       // tour had started, start the tour now instead of losing it.
       else if (!tourSeen() && !tourActive) setTimeout(maybeStartTour, 350);
@@ -2043,7 +2058,41 @@
     // calibration → correcting yourself), then the interface spotlight, then
     // the three-step summary. The calibration page is the real calibration
     // modal, so there is only one calibration UI to maintain.
+    //
+    // On a DESKTOP the positioning pages (GPS, calibration, correcting
+    // yourself) and the GPS spotlight step are skipped: there is no step
+    // counting to calibrate or correct. Tablets/touch devices keep the full
+    // tour.
     const TOUR_KEY = 'interface-tour';
+
+    /**
+     * Is this a desktop/laptop, rather than a phone/tablet?
+     *
+     * Capability, not identity: UA is frozen (iPadOS reports Macintosh),
+     * DeviceMotionEvent exists on desktop Chrome, and width misclassifies
+     * landscape tablets (and narrow desktop windows). Touch wins - a touch
+     * laptop is treated as a tablet (the safe failure is showing two extra
+     * screens, not hiding the tour on a real tablet). A device with no touch
+     * input and a fine hover pointer is a desktop.
+     */
+    function isDesktopDevice() {
+      const noTouch = (navigator.maxTouchPoints ?? 0) === 0
+        && !('ontouchstart' in window);
+      const finePointer = typeof window.matchMedia === 'function'
+        && window.matchMedia('(any-hover: hover) and (any-pointer: fine)').matches;
+      return noTouch && finePointer;
+    }
+    const DESKTOP_TOUR = isDesktopDevice();
+    // Desktop/laptop: GPS is the wrong tool (no step counting to use it with),
+    // and the manual pin is the way to set a position. Hide the GPS control;
+    // the tour step is filtered out below as well.
+    if (DESKTOP_TOUR) {
+      locationBtn.hidden = true;
+      // The summary's third step is about correcting PDR drift and the floor
+      // while walking. A desktop user is stationary, so it is dropped and the
+      // remaining steps keep 1..2.
+      for (const el of tourModal.querySelectorAll('[data-phone-only]')) el.hidden = true;
+    }
     // A rapid Next press shouldn't skip several tour screens at once; the
     // button stays disabled for a deliberate 2.5 s *after each screen appears*,
     // so the wait is preserved however the screen was reached (button, or the
@@ -2061,17 +2110,26 @@
         delete btn.dataset.cool;
       }, ms);
     }
+    // Intro pages, in order. The "calibration" entry opens the real
+    // calibration modal. `phone` pages need step counting/PDR, so a desktop
+    // skips them and goes welcome → spotlight → summary.
+    const TOUR_INTRO_PAGES = [
+      { name: 'welcome' },
+      { name: 'gps', phone: true },
+      { name: 'calibration', phone: true },
+      { name: 'correction', phone: true },
+    ].filter((p) => !(DESKTOP_TOUR && p.phone));
     const TOUR_STEPS = [
       {target: '#anchor-btn', text: 'Place your location manually with the map pin.'},
       {target: '#room-pin-btn', text: 'Use room search to place yourself outside a room. Room numbers can be found on plaques placed next to each door'},
       {target: '.search-control', text: 'Search for your destination.'},
-      {target: '#location-btn', text: 'Use GPS Outdoors.'},
+      {target: '#location-btn', phone: true, text: 'Use GPS Outdoors.'},
       {target: '#follow-btn', text: 'Keep the map centered on you.'},
       {target: '#view-btn', text: 'Switch between flat and 3D map.'},
       {target: '#block-door-btn', text: 'Mark a path blocked and reroute.'},
       {target: '#menu-btn', text: 'Advanced Settings.'},
       {target: '.floor-control', text: "Always make the floor picker match the floor you're actually on; this is information we can't determine automatically."},
-    ];
+    ].filter((s) => !(DESKTOP_TOUR && s.phone));
     let tourIndex = 0;
     let tourActive = false;
     let tourStage = 'idle';   // intro | calibration | spotlight | summary
@@ -2082,10 +2140,9 @@
       try { return localStorage.getItem(TOUR_KEY) === '1'; } catch (e) { return false; }
     }
 
-    // The sequence is welcome, GPS, calibration, correction, one step per
-    // visible interface target, then summary. Four fixed leading screens plus
-    // the summary are outside the spotlight count.
-    function tourTotalSteps() { return 5 + tourSpotlightCount; }
+    // The sequence is the active intro pages, one step per visible interface
+    // target, then the summary. Both page and spotlight counts vary by device.
+    function tourTotalSteps() { return TOUR_INTRO_PAGES.length + tourSpotlightCount + 1; }
 
     function setTourStepCount(n) {
       const text = `Step ${n} of ${tourTotalSteps()}`;
@@ -2093,15 +2150,27 @@
       calTourCount.textContent = text;
     }
 
+    /** The intro page after `name`, or null (the spotlight follows). */
+    function nextTourIntroPage(name) {
+      const i = TOUR_INTRO_PAGES.findIndex((p) => p.name === name);
+      return i >= 0 ? TOUR_INTRO_PAGES[i + 1] ?? null : null;
+    }
+
+    /** The tour's calibration page closed: continue with the next intro page. */
+    function resumeTourAfterCalibration() {
+      const next = nextTourIntroPage('calibration');
+      if (next) showTourPage(next.name);
+      else startSpotlightTour();
+    }
+
     function showTourPage(name) {
       if (!tourActive) return;
       tourPage = name;
       tourStage = name === 'summary' ? 'summary' : 'intro';
       for (const page of tourPages) page.hidden = page.dataset.tourPage !== name;
-      setTourStepCount(name === 'welcome' ? 1
-        : name === 'gps' ? 2
-        : name === 'correction' ? 4
-        : tourTotalSteps());
+      const introIdx = TOUR_INTRO_PAGES.findIndex((p) => p.name === name);
+      setTourStepCount(name === 'summary' ? tourTotalSteps()
+        : introIdx >= 0 ? introIdx + 1 : 1);
       tourPageNext.textContent = name === 'summary' ? 'Start navigating' : 'Next →';
       calTourCount.hidden = true;
       tourModal.hidden = false;
@@ -2164,7 +2233,7 @@
       if (tourIndex >= TOUR_STEPS.length) { showTourPage('summary'); return; }
       const step = TOUR_STEPS[tourIndex];
       const visible = TOUR_STEPS.filter((s) => tourTargetFor(s));
-      const globalStep = 4 + visible.indexOf(step) + 1;
+      const globalStep = TOUR_INTRO_PAGES.length + visible.indexOf(step) + 1;
       tourCount.textContent = `Step ${globalStep} of ${tourTotalSteps()}`;
       tourText.textContent = step.text;
       tourNext.textContent = 'Next →';
@@ -2202,17 +2271,21 @@
     tourPageNext.addEventListener('click', () => {
       if (!tourActive) return;
       if (tourPageNext.dataset.cool === '1') return;
-      if (tourPage === 'welcome') { showTourPage('gps'); return; }
-      if (tourPage === 'gps') {
+      if (tourPage === 'summary') { finishTour(); return; }
+      const next = nextTourIntroPage(tourPage);
+      if (next && next.name === 'calibration') {
+        // The calibration page is the real calibration modal.
         tourStage = 'calibration';
         tourModal.hidden = true;
         openCalModal();
-        setTourStepCount(3);
+        const idx = TOUR_INTRO_PAGES.findIndex((p) => p.name === 'calibration');
+        setTourStepCount(idx + 1);
         calTourCount.hidden = false;
         return;
       }
-      if (tourPage === 'correction') { startSpotlightTour(); return; }
-      if (tourPage === 'summary') finishTour();
+      if (next) { showTourPage(next.name); return; }
+      // No intro page left (desktop, or correction was the last one).
+      startSpotlightTour();
     });
     tourNext.addEventListener('click', () => {
       if (!tourActive || tourStage !== 'spotlight') return;
@@ -2301,11 +2374,6 @@
       if (Math.abs(baseHeadingBias) < 1e-6) return;
       baseHeadingBias = wrapAngle(baseHeadingBias * HEADING_BIAS_DECAY);
       applyHeadingTrim();
-    }
-
-    /** Heading uncertainty (radians) for the particle filter, from fusion. */
-    function headingUncertainty() {
-      return motion?.heading?.headingSigmaRad ?? null;
     }
 
     // --- calibration methods -------------------------------------------------
@@ -2700,7 +2768,8 @@
     /** Returning users who skipped the tour's calibration can still be prompted. */
     function autoOpenCalibrationModal() {
       // Calibration needs a phone's sensors - never pop the modal on desktop.
-      if (window.matchMedia('(min-width: 900px)').matches) return;
+      // (Same capability test as the tour: touch input = tablet/phone.)
+      if (isDesktopDevice()) return;
       const calibrated = manualCalApplied
         || (storedAutoCal && storedAutoCal.confidencePct >= 90);
       if (calibrated) return;
@@ -2712,27 +2781,15 @@
 
     // --- corridor-lock pill (#corridor-badge) -------------------------------
     const CORRIDOR_BADGE_TEXT = 'Heading locked to hallway';
-    const COAST_BADGE_TEXT = 'Compass disturbed — holding heading on gyro';
     let corridorLocked = false;
-    let headingCoasting = false;
     function renderCorridorBadge() {
       if (!corridorBadgeEl) return;
-      const text = corridorLocked ? CORRIDOR_BADGE_TEXT
-        : (headingCoasting ? COAST_BADGE_TEXT : null);
+      const text = corridorLocked ? CORRIDOR_BADGE_TEXT : null;
       corridorBadgeEl.hidden = text == null;
       if (text != null && corridorBadgeEl.textContent !== text) corridorBadgeEl.textContent = text;
     }
     function setCorridorBadge(on) {
       corridorLocked = !!on;
-      renderCorridorBadge();
-    }
-    /** Reflect the compass/gyro trust state (fusion) in the same pill. */
-    function updateHeadingTrust() {
-      const h = motion?.heading;
-      const coasting = !!(h && h.hasHeading && h.hasGyro
-        && h.state !== 'trusted' && h.state !== 'searching');
-      if (coasting === headingCoasting) return;
-      headingCoasting = coasting;
       renderCorridorBadge();
     }
 
@@ -3249,6 +3306,13 @@
     let lastRoute = null;
     let lastRouteRequest = null;   // {startLL, endLL, opts} for block-and-reroute
     const blockedPortals = new Set();   // portal keys blocked this session
+    // A floor change moves the locator and the estimate across floors in the
+    // same update; one live re-plan can fail transiently. Keep the last good
+    // route through that, and only clear it after a sustained failure.
+    let rerouteFailStreak = 0;
+    let rerouteFailSince = 0;
+    let lastReroute = null;   // {ll, t}
+    let reroutePending = false;
 
     /** Plan a user route while honoring doors/staircases blocked this session. */
     function planRoute(startLL, endLL, opts = {}) {
@@ -3567,6 +3631,8 @@
     function showRoute(route) {
       route = applyPersonalWalkTime(route);
       lastRoute = route;
+      rerouteFailStreak = 0;   // a fresh route restarts the transient-failure grace
+      rerouteFailSince = 0;
       lastReroute = null;   // a freshly set route re-anchors the live re-route
       const routeCard = document.getElementById('route-card');
       const routeTitle = document.getElementById('route-title');
@@ -4016,26 +4082,6 @@
     // localStorage, so a reload returns to the walk-calibrated bias.
     const headingSnapper = new CompassSnapper();
     let headingSnapEnabled = true;    // advanced-panel toggle
-    // Compass/gyro fusion can be disabled at runtime (revert to the legacy
-    // heading pipeline) via ?nofusion=1 or the stored kill switch.
-    let compassFusion = true;
-    try {
-      const q = new URLSearchParams(location.search);
-      const flag = q.get('nofuse') ?? q.get('nofusion');
-      compassFusion = !(flag === '1' || flag === 'off')
-        && localStorage.getItem('pdr-fusion') !== 'off';
-    } catch (e) { /* ignore */ }
-    let savedGyroBias = 0;
-    try {
-      const gb = parseFloat(localStorage.getItem('pdr-fusion-v1-gyro-bias'));
-      if (Number.isFinite(gb)) savedGyroBias = Math.max(-0.05, Math.min(0.05, gb));
-    } catch (e) { /* ignore */ }
-    // A figure-8 iron fit made in locate-test (or a future settings screen).
-    let savedIronCal = null;
-    try {
-      savedIronCal = MagnetometerCalibration.fromJSON(
-        JSON.parse(localStorage.getItem('pdr-mag-iron-v1') || 'null'));
-    } catch (e) { savedIronCal = null; }
     // Restore a previously calibrated step length and heading calibration.
     let savedHeadingBias = null;
     let savedHeadingMode = 'absolute';
@@ -4366,8 +4412,6 @@
     // REROUTE_MIN_S seconds.
     const REROUTE_MIN_M = 3;
     const REROUTE_MIN_S = 5;
-    let lastReroute = null;   // {ll, t}
-    let reroutePending = false;
 
     /**
      * With a route on screen, re-plan from the current estimate. Throttled, and
@@ -4399,6 +4443,8 @@
         const route = planRoute(from, [dest.lng, dest.lat],
           { startFloor, endFloor: destinationFloor });
         if (route) {
+          rerouteFailStreak = 0;
+          rerouteFailSince = 0;
           lastRoute = applyPersonalWalkTime(route);
           renderRoute();
           const meta = document.getElementById('route-meta');
@@ -4409,9 +4455,19 @@
             meta.textContent = `${distanceText(lastRoute.totalMeters)} · ${time} walk`;
           }
         } else if (lastRoute) {
-          // Do not leave a stale line pointing down a route that no longer
-          // exists from the walker's new position.
-          showRoute(null);
+          // Do not drop the route on a transient failure. A floor change
+          // rebinds the locator and the estimate in the same tick, and the
+          // re-plan can fail for one update; clearing lastRoute here made the
+          // route (and its card) vanish until the user pressed Go again.
+          // Keep the last good line, retry on the next update, and clear only
+          // when the failure is sustained (the route really is gone).
+          rerouteFailStreak++;
+          if (!rerouteFailSince) rerouteFailSince = performance.now();
+          if (rerouteFailStreak >= 3 && performance.now() - rerouteFailSince >= 10000) {
+            showRoute(null);
+            rerouteFailStreak = 0;
+            rerouteFailSince = 0;
+          }
         }
       };
       if (typeof window.requestIdleCallback === 'function') {
@@ -4523,13 +4579,28 @@
 
     // Compass display / heading indicator, driven by the SMOOTHED heading from
     // motion.mjs (time-based low-pass), not the raw sensor event - the raw
-    // magnetometer flickers. The map stays north-up: only the line turns. The
+    // magnetometer flickers. The map stays north-up by default: only the line
+    // turns. The debug heading lock, when enabled, also turns the camera. The
     // line is a FIXED length so it reads the same regardless of GPS accuracy.
     const HEADING_LINE_M = 4;
     // The heading line is redrawn on every orientation event (10-60 Hz); that
     // is far more often than the map needs, so throttle the source update.
     let lastHeadingPaint = -Infinity;
     const HEADING_PAINT_MS = 60;
+    /**
+     * DEBUG: point the camera along the live heading. While Follow is active
+     * its rAF loop owns the camera and honours the same flag (see
+     * startFollowLoop); otherwise nudge the bearing here, throttled like the
+     * heading line.
+     */
+    function applyHeadingLock(force = false) {
+      if (!headingLockEnabled || lastHeadingDeg == null) return;
+      if (followActive()) return;                // Follow's loop owns the camera
+      const now = performance.now();
+      if (!force && now - lastHeadingLockPaint < 50) return;
+      lastHeadingLockPaint = now;
+      map.setBearing(lastHeadingDeg);
+    }
     /** Redraw the fixed-length heading line from the live marker (throttled). */
     function updateHeadingLine(force = false) {
       if (!livePosMarker || !map.getSource('location-heading') || lastHeadingDeg == null) return;
@@ -4558,6 +4629,7 @@
         if (compassRawDisplay.textContent !== rtxt) compassRawDisplay.textContent = rtxt;
       }
       updateHeadingLine();
+      applyHeadingLock();
     }
 
     // --- "My Location" in 3D: a blocky avatar --------------------------------
@@ -4689,8 +4761,10 @@
     function startMotion() {
       if (motion) return motion.start();
       motion = createMotion({
-        fusion: compassFusion,
-        ironCalibration: savedIronCal,
+        // Sensor fusion is disabled: the consistency gate could classify a
+        // legitimate compass as "disturbed" and freeze the heading. Use the
+        // legacy compass smoothing with stale-only gyro bridging.
+        fusion: false,
         onStep: ({ t, cadenceHz }) => {
           // Keep the recent cadence for route ETAs. Smooth lightly so one
           // irregular step interval does not swing the estimate.
@@ -4719,26 +4793,17 @@
           anchorCal.addStep({ t, headingRad: heading, cadenceHz });
           locator.arbiter.setHeading(heading);
           const stepLengthM = stepModel.lengthFor(cadenceHz);
-          // The fusion core's heading uncertainty lets the particle filter
-          // tighten its spread when the compass is trusted and widen it while
-          // coasting on the gyro, instead of treating every heading as exact.
-          locator.arbiter.step({
-            stepLengthM,
-            headingRad: heading,
-            headingSigmaRad: headingUncertainty(),
-          });
+          locator.arbiter.step({ stepLengthM, headingRad: heading });
           // A gyro-observed turn releases the corridor lock BEFORE a disturbed
           // compass can hide it (steel stairwells, elevators).
           if (motion.heading.turning) headingSnapper.release();
           const est = autoSwitchSkybridge(locator.arbiter.estimate(t));
           applyHeadingSnap(est, heading);
-          updateHeadingTrust();
           renderEstimate(est);
         },
         onHeading: ({ heading, raw }) => {
           if (locator) locator.arbiter.setHeading(heading);
           updateHeadingDisplay(heading, raw);
-          updateHeadingTrust();
         },
         onStatus: ({ type }) => {
           if (type === 'permission-denied') {
@@ -4754,28 +4819,9 @@
         motion.setHeadingMode('relative');
         if (savedHeadingBias != null) baseHeadingBias = savedHeadingBias;
       }
-      // Restore the learned gyro bias (session-persistent) so a warm start does
-      // not have to relearn it inside a steel-heavy walk.
-      if (compassFusion && Number.isFinite(savedGyroBias)) {
-        motion.heading.gyroBiasRadS = savedGyroBias;
-      }
       applyHeadingTrim();
-      // Persist the learned bias when the page goes away. Versioned key so a
-      // bad early release cannot poison a later one.
-      if (!appGyroBiasHooked) {
-        appGyroBiasHooked = true;
-        window.addEventListener('pagehide', () => {
-          try {
-            if (motion) {
-              localStorage.setItem('pdr-fusion-v1-gyro-bias',
-                String(motion.heading.gyroBiasRadS));
-            }
-          } catch (e) { /* ignore */ }
-        });
-      }
       return motion.start();
     }
-    let appGyroBiasHooked = false;
 
     function successPosition(position) {
       const { latitude, longitude, accuracy } = position.coords;
@@ -4797,6 +4843,7 @@
       if (motion?.heading?.hasHeading !== true
           && Number.isFinite(position.coords.heading)) {
         lastHeadingDeg = position.coords.heading;
+        applyHeadingLock();
       }
 
       // (The old accuracy circle was replaced by the particle cloud, which
@@ -4988,9 +5035,12 @@
         const nextLng = cur.lng + (target[0] - cur.lng) * a;
         const nextLat = cur.lat + (target[1] - cur.lat) * a;
         // Mode owns orientation: 3D turns to the heading and angles at 50
-        // deg; 2D is north-up and top-down. The loop drives both because an
+        // deg; 2D is north-up and top-down. The debug heading lock overrides
+        // the north-up rule in either mode. The loop drives both because an
         // applyViewMode easeTo cannot survive the loop's jumpTo.
-        const bearingTarget = is3D ? (lastHeadingDeg ?? map.getBearing()) : 0;
+        const bearingTarget = headingLockEnabled
+          ? (lastHeadingDeg ?? map.getBearing())
+          : (is3D ? (lastHeadingDeg ?? map.getBearing()) : 0);
         const curB = map.getBearing();
         // Shortest path across the +/-180 seam, or the map spins the long way.
         const delta = ((bearingTarget - curB + 540) % 360) - 180;
@@ -5043,7 +5093,7 @@
       followFraming = true;
       map.easeTo({
         center: followCameraCenter(ll),
-        bearing: is3D ? (lastHeadingDeg ?? map.getBearing()) : 0,
+        bearing: (is3D || headingLockEnabled) ? (lastHeadingDeg ?? map.getBearing()) : 0,
         pitch: is3D ? FOLLOW_PITCH_3D : 0,
         zoom: Math.max(map.getZoom(), FOLLOW_ZOOM),
         duration: FOLLOW_FRAME_MS,
@@ -5523,6 +5573,9 @@
       floorDown.disabled = floorLevel <= 1;
       floorUp.disabled = floorLevel >= floorLevels.length;
       applyFloorFilter(currentFloorId());
+      // A floor change is a new position context: share it with the live
+      // re-route immediately instead of waiting for the 3 m / 5 s throttle.
+      lastReroute = null;
       renderRoute();
     }
 

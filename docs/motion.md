@@ -41,6 +41,13 @@ the buffered peaks released. A long gap ends the walk and resets the rhythm.
 
 ### Heading (`HeadingTracker`)
 
+> **Production runs with `fusion: false`.** The consistency gate could flag a
+> legitimate compass as "disturbed" and freeze the heading, so `app.html` and
+> `index.html` use the legacy behaviour below: circular compass smoothing plus
+> gyro bridging only while the compass is stale. The fusion filter described
+> next is still available (`createMotion({ fusion: true })`) and is exercised by
+> `locate-test.html` and the smoke tests.
+
 The compass sets the absolute heading (with a calibrated **bias**); the gyro
 carries it between samples **and through magnetic disturbances**. Since the
 fusion work this is a complementary filter, not the old "bridge only while the

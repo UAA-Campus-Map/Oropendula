@@ -1022,7 +1022,9 @@ export function createMotion(opts = {}) {
     win.addEventListener?.('devicemotion', handleMotion, true);
     win.addEventListener?.('deviceorientationabsolute', handleOrientation, true);
     win.addEventListener?.('deviceorientation', handleOrientation, true);
-    startMagnetometer();
+    // Raw-magnetometer mode belongs to the fusion experiment. With fusion off,
+    // use the OS-fused absolute orientation exactly as before.
+    if (heading.fusionEnabled) startMagnetometer();
     running = true;
     onStatus?.({ type: 'started', support });
   }
@@ -1052,9 +1054,11 @@ export function createMotion(opts = {}) {
         // Relative mode must never mix in the magnetometer frame.
         disableMagnetometer('relative-mode');
         headingSource = 'relative';
-      } else if (!magnetometer) {
+      } else if (heading.fusionEnabled && !magnetometer) {
         startMagnetometer();
         if (!magnetometer) headingSource = 'os-fused';
+      } else if (!heading.fusionEnabled) {
+        headingSource = 'os-fused';
       }
     },
   };
