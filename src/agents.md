@@ -168,6 +168,10 @@ in code, docs, deployment, and import-tool settings.
   fine/hover pointer); touch laptops and tablets keep the full tour, and the
   same check suppresses the auto-opened calibration modal. See
   `docs/apps.md`.
+  **Room deep links:** `?code=<building-code><room>` (SU112, BMH114A) resolve
+  the room, switch to its floor, fly there and pin it as the destination. No
+  route is planned (a cold load has no live start), and the first-load tour /
+  calibration prompt are suppressed for a deep link.
 - `places.mjs` — place nicknames and the shared room lookup used by
   `app.html`, `places.html`, `roompin.mjs` and smoke: `findBuilding` /
   `splitRoomQuery` / `findRoom` / `findRoomExact` / `doorwayFor`, `normRoom`,

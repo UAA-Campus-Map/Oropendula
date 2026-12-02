@@ -1697,6 +1697,15 @@
     // The current search destination, {name, place}; null for routes that did
     // not come from search (calibration walk, dev tap-to-route).
     let searchDest = null;
+    // Shared room deeplink: ?code=<building-code><room-number> (SU112,
+    // BMH114A, AS119-112). Parsed once; applied after the campus router and
+    // floor labels exist (see the boot handler).
+    const deepLinkCode = (() => {
+      try {
+        const raw = new URLSearchParams(location.search).get('code');
+        return raw && raw.trim() ? raw.trim() : null;
+      } catch (e) { return null; }
+    })();
 
     const compassDisplay = document.getElementById('compass');
     const compassRawDisplay = document.getElementById('compass-raw');
@@ -3870,6 +3879,41 @@
       searchInput.blur();
     }
 
+    /**
+     * Shared room deeplink: `?code=<building-code><room>` (e.g. SU112,
+     * BMH114A, AS119-112). Opens with that room pinned as the destination on
+     * its own floor. No route is planned: a cold load has no live position, and
+     * planning from the map centre would be arbitrary. The pin is enough for a
+     * shared/QR-scanned link; the user can start My Location and search to
+     * route from where they are.
+     *
+     * @returns {boolean} true when the room resolved and the pin was placed.
+     */
+    function handleDeepLink(code) {
+      if (!code) return false;
+      const split = splitRoomQuery(buildings, code);
+      if (!split) {
+        setStatus(`Unknown building code in "${code}"`, 8000);
+        return false;
+      }
+      const room = split.roomText ? findRoom(split.building, split.roomText) : null;
+      if (!room) {
+        const label = split.building.sourceId ?? split.building.id;
+        setStatus(`Room "${split.roomText || ''}" not found in ${label}`, 8000);
+        return false;
+      }
+      const level = floorLevels.indexOf(room.floorId) + 1;
+      if (level > 0) setFloor(level);   // this also resets destinationRevealed
+      destinationFloor = room.floorId;
+      destinationRevealed = true;
+      if (destinationMarker) destinationMarker.setLngLat(room.ll);
+      else destinationMarker = new maplibregl.Marker().setLngLat(room.ll).addTo(map);
+      renderRoute();                    // paints/positions the destination pin
+      map.flyTo({ center: room.ll, zoom: Math.max(map.getZoom(), 18), duration: 700 });
+      setStatus(`Destination: ${split.building.sourceId ?? split.building.id} ${room.text}`, 8000);
+      return true;
+    }
+
     // --- suggestions dropdown ---------------------------------------------
     /** "SU Subway" for a room, "Floor 2"/"Basement 1" for a point. */
     function placeSubtitle(place) {
@@ -5934,11 +5978,18 @@
           `${s.buildings} buildings, ${totalNodes} nodes, ${s.exits} exits, ` +
           `${s.outdoor.nodes} path nodes, ${s.buildMs}ms`;
         statusText.textContent = 'Ready';
-        // First-time visitors get the tour, whose calibration page opens the
-        // real calibration modal. Returning users who skipped calibration can
-        // still be prompted directly.
-        if (tourSeen()) autoOpenCalibrationModal();
-        setTimeout(maybeStartTour, 900);
+        // A shared ?code= room link is an explicit destination: open with its
+        // pin instead of covering it with the first-load tour or the automatic
+        // calibration prompt.
+        if (deepLinkCode) {
+          handleDeepLink(deepLinkCode);
+        } else {
+          // First-time visitors get the tour, whose calibration page opens the
+          // real calibration modal. Returning users who skipped calibration can
+          // still be prompted directly.
+          if (tourSeen()) autoOpenCalibrationModal();
+          setTimeout(maybeStartTour, 900);
+        }
       } catch (err) {
         console.error('Failed to build navigation graph:', err);
         statusText.textContent = `Graph build failed: ${err?.message || err}`;

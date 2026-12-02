@@ -46,6 +46,19 @@ bottom-left action pills, a branded splash, and subtle haptics.
   framed on the map. `recordIndoorWalk` computes `distance / steps` and applies
   it.
 
+### Room deep links
+
+`app.html` accepts **`?code=<building-code><room-number>`** — for example
+`https://uaa-campus-map.net/?code=SU112` or `…?code=BMH114A`. The code is the
+floor JSON `ID` (SU, BMH) or the registration id (AS119); a space, hyphen or
+colon between code and room is tolerated (`SU-112`, `SU 112`). On boot the room
+is resolved with the same `splitRoomQuery`/`findRoom` path as search, the app
+switches to the room's floor, flies the map to it and places the destination
+pin there (`destinationRevealed`). **No route is planned** — a cold load has no
+live start position — but the pin persists as the destination. A deep link
+suppresses the first-load tour and the automatic calibration prompt; an unknown
+building/room shows a transient status message and leaves the normal UI.
+
 ### Units
 Internal math is metric. The **UI shows Imperial**: `distanceText` (feet, miles
 past ¼ mile), `stepLenText` (inches), `speedText` (ft/s), and the height
