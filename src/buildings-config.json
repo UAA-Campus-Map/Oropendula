@@ -4993,10 +4993,10 @@
   {
     "id": "AS122",
     "buildingName": "Natural Sciences Building",
-    "groundFloor": "01",
+    "groundFloor": "02",
     "floors": [
       {
-        "floorId": "01",
+        "floorId": "02",
         "url": "/AS122-01.json",
         "showRoomLabels": true,
         "portals": {
@@ -5115,6 +5115,7 @@
             ]
           }
         ],
+        "sourceFloorId": "01",
         "graphHash": "18curz5",
         "wallBBox": [
           -149.82272578455405,
@@ -5124,7 +5125,7 @@
         ]
       },
       {
-        "floorId": "02",
+        "floorId": "03",
         "url": "/AS122-02.json",
         "showRoomLabels": true,
         "portals": {
@@ -5328,6 +5329,7 @@
             ]
           }
         ],
+        "sourceFloorId": "02",
         "graphHash": "1novh0d",
         "wallBBox": [
           -149.82282829776003,
@@ -5346,7 +5348,8 @@
       "y": 1272.86,
       "rot": 0
     },
-    "graphFingerprint": "1sqmmzy",
+    "floorOffset": 1,
+    "graphFingerprint": "12gh8um",
     "graphUrl": "/AS122.nvg.gz"
   },
   {
@@ -12998,7 +13001,7 @@
               2516.509956388349
             ],
             "to": "AS122",
-            "toFloor": "02"
+            "toFloor": "03"
           }
         ],
         "graphHash": "fkyi9y",
@@ -13075,10 +13078,10 @@
   {
     "id": "AS107",
     "buildingName": "West Bridge",
-    "groundFloor": "01",
+    "groundFloor": "02",
     "floors": [
       {
-        "floorId": "01",
+        "floorId": "02",
         "url": "/AS107-01.json",
         "showRoomLabels": true,
         "portals": {
@@ -13214,6 +13217,7 @@
             "to": "AS105"
           }
         ],
+        "sourceFloorId": "01",
         "graphHash": "1df4o7b",
         "wallBBox": [
           -149.83039331240923,
@@ -13232,7 +13236,8 @@
       "y": 1769.0500000000002,
       "rot": 0
     },
-    "graphFingerprint": "1kgp6nx",
+    "floorOffset": 1,
+    "graphFingerprint": "7tty5o",
     "graphUrl": "/AS107.nvg.gz"
   },
   {
