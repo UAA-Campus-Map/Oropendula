@@ -359,6 +359,16 @@
       cursor: pointer;
     }
     .suggest-item:hover, .suggest-item.active { background: color-mix(in srgb, var(--accent) 10%, transparent); }
+    /* Blank first row: the floor/status buttons sit in the gap between the
+       search bar and the dropdown and paint over the list, hiding its first
+       result. This consumes exactly that space (height is measured in JS). */
+    .suggest-spacer {
+      display: block;
+      margin: 0;
+      padding: 0;
+      list-style: none;
+      pointer-events: none;
+    }
     .suggest-star { flex: none; width: 18px; text-align: center; color: var(--warn); }
     .suggest-body { flex: 1; min-width: 0; }
     .suggest-name { display: block; font-size: 15px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -3917,12 +3927,31 @@
       return `${place.building} ${place.room}`;
     }
 
+    /**
+     * The dropdown opens 6px below the search bar, but the floor/status row
+     * occupies that gap and paints over the list, hiding its first result.
+     * Give the list a blank first row exactly as tall as the covered space.
+     */
+    function sizeSuggestSpacer(spacer) {
+      const search = document.querySelector('.search-control');
+      const row = document.querySelector('.topbar-row');
+      if (!search || !row || !spacer) return;
+      const s = search.getBoundingClientRect();
+      const r = row.getBoundingClientRect();
+      const firstTop = s.bottom + 6 + 6;   // dropdown top + list padding
+      const wantTop = r.bottom + 4;        // clear the row and its shadow
+      spacer.style.height = `${Math.max(0, Math.round(wantTop - firstTop))}px`;
+    }
+
     function renderSuggestions() {
       const q = searchInput.value.trim();
       // An empty box lists this phone's favorites.
       suggestions = q ? searchPlaces(placeIndex, q, 6) : placeIndex.filter((e) => e.favorite).slice(0, 6);
       suggestActive = -1;
-      suggestList.replaceChildren(...suggestions.map((entry, i) => {
+      const spacer = document.createElement('li');
+      spacer.className = 'suggest-spacer';
+      spacer.setAttribute('aria-hidden', 'true');
+      suggestList.replaceChildren(spacer, ...suggestions.map((entry, i) => {
         const li = document.createElement('li');
         const btn = document.createElement('button');
         btn.type = 'button';
@@ -3952,6 +3981,7 @@
         li.append(btn);
         return li;
       }));
+      sizeSuggestSpacer(spacer);
       const open = suggestions.length > 0 && document.activeElement === searchInput;
       suggestList.hidden = !open;
       searchInput.setAttribute('aria-expanded', open ? 'true' : 'false');
@@ -3962,6 +3992,13 @@
       searchInput.setAttribute('aria-expanded', 'false');
       searchInput.removeAttribute('aria-activedescendant');
     }
+
+    // Keep the blank first row matched to the floor/status row on rotation,
+    // window resize, or a font change that alters the row height.
+    window.addEventListener('resize', () => {
+      const spacer = suggestList.querySelector('.suggest-spacer');
+      if (spacer) sizeSuggestSpacer(spacer);
+    });
 
     function onSearchKey(e) {
       if (e.key === 'Enter') { runSearch(); return; }
