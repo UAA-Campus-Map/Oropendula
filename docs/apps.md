@@ -158,6 +158,14 @@ appears** and **1 s after each spotlight step appears** (the cooldown starts whe
 the screen is shown, so it is preserved however the screen was reached — e.g. the
 calibration flow handing back to the correction page).
 
+Every modal page and spotlight step has a **← Back** control. It is hidden on
+Welcome; it steps through the spotlight in reverse and back to the last intro
+page from the first spotlight step, and from the summary it returns to the last
+spotlight step. When reversing through the intro, the calibration entry is
+skipped — that screen is the real calibration modal, not a page to reopen — so
+“correcting yourself” steps back to “how positioning works”. Back has no
+cooldown (Next keeps its own).
+
 Every tour screen — the large modals, the calibration modal header, the
 spotlight, and the summary — shows **“Step n of m”** in the same sequence.
 Completion stores `interface-tour` in `localStorage`, so the tour does not

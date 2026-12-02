@@ -161,7 +161,10 @@ in code, docs, deployment, and import-tool settings.
   route** (no zoom-to-destination), and reveals the destination pin even when it
   is on another floor (`destinationRevealed`); the first-load tour's Next button
   has a deliberate cooldown (2.5 s on the big modal pages, 1 s on the spotlight
-  steps) and greys out while disabled. **Desktops get a shorter tour**: the
+  steps) and greys out while disabled. Every screen has a **← Back** control
+  (hidden on Welcome; reverses the spotlight, returns from the summary to the
+  last step, and skips the real calibration modal when reversing the intro).
+  **Desktops get a shorter tour**: the
   positioning pages (GPS, calibration, correcting yourself) and the GPS
   spotlight step are skipped, and the GPS control is hidden — the manual pin is
   the desktop position input. Detection is capability-based (no touch +

@@ -889,6 +889,22 @@
       justify-content: flex-end;
       gap: 10px;
     }
+    #tour-back {
+      margin-right: auto;
+      border: 1px solid #cbd5e1;
+      border-radius: 999px;
+      background: #f1f5f9;
+      color: #0f172a;
+      font: inherit;
+      font-size: 14px;
+      font-weight: 700;
+      padding: 8px 14px;
+      cursor: pointer;
+    }
+    #tour-back:focus-visible {
+      outline: 3px solid rgba(37, 99, 235, .35);
+      outline-offset: 2px;
+    }
     #tour-next {
       border: 0;
       border-radius: 999px;
@@ -1486,6 +1502,7 @@
       <div class="tour-footer">
         <span id="tour-page-count" class="tour-page-count"></span>
         <div class="tour-footer-actions">
+          <button id="tour-page-back" class="cal-btn" type="button">← Back</button>
           <button id="tour-page-next" class="cal-btn cal-primary" type="button">Next →</button>
         </div>
       </div>
@@ -1499,6 +1516,7 @@
       <div id="tour-count"></div>
       <p id="tour-text"></p>
       <div id="tour-actions">
+        <button id="tour-back" type="button">← Back</button>
         <button id="tour-next" type="button">Next →</button>
       </div>
     </div>
@@ -1670,9 +1688,11 @@
     const tourText = document.getElementById('tour-text');
     const tourCount = document.getElementById('tour-count');
     const tourNext = document.getElementById('tour-next');
+    const tourBack = document.getElementById('tour-back');
     const tourModal = document.getElementById('tour-modal');
     const tourPages = [...tourModal.querySelectorAll('[data-tour-page]')];
     const tourPageNext = document.getElementById('tour-page-next');
+    const tourPageBack = document.getElementById('tour-page-back');
     const tourPageCount = document.getElementById('tour-page-count');
     const calTourCount = document.getElementById('cal-tour-count');
     const viewBtn = document.getElementById('view-btn');
@@ -2178,11 +2198,71 @@
       return i >= 0 ? TOUR_INTRO_PAGES[i + 1] ?? null : null;
     }
 
+    /**
+     * The intro page before `name`, skipping the calibration entry: that step
+     * is the real calibration modal, not a page Back can reopen. From
+     * "correction" the tour therefore steps back to "gps".
+     */
+    function prevTourIntroPageName(name) {
+      const i = TOUR_INTRO_PAGES.findIndex((p) => p.name === name);
+      for (let k = i - 1; k >= 0; k--) {
+        if (TOUR_INTRO_PAGES[k].name !== 'calibration') return TOUR_INTRO_PAGES[k].name;
+      }
+      return null;
+    }
+
+    /** Last visible spotlight step index, or -1. */
+    function lastVisibleTourStep() {
+      for (let i = TOUR_STEPS.length - 1; i >= 0; i--) {
+        if (tourTargetFor(TOUR_STEPS[i])) return i;
+      }
+      return -1;
+    }
+
+    /** Previous visible spotlight step before `from`, or -1. */
+    function prevVisibleTourStep(from) {
+      for (let i = from - 1; i >= 0; i--) {
+        if (tourTargetFor(TOUR_STEPS[i])) return i;
+      }
+      return -1;
+    }
+
     /** The tour's calibration page closed: continue with the next intro page. */
     function resumeTourAfterCalibration() {
       const next = nextTourIntroPage('calibration');
       if (next) showTourPage(next.name);
       else startSpotlightTour();
+    }
+
+    /** Jump back to the last spotlight step (used from the summary page). */
+    function showLastSpotlight() {
+      const idx = lastVisibleTourStep();
+      if (idx < 0) {
+        const last = TOUR_INTRO_PAGES[TOUR_INTRO_PAGES.length - 1];
+        if (last) showTourPage(last.name); else finishTour();
+        return;
+      }
+      tourStage = 'spotlight';
+      tourModal.hidden = true;
+      interfaceTour.hidden = false;
+      tourIndex = idx;
+      renderTourStep();
+    }
+
+    /** Spotlight Back: previous step, or the last intro page from the first. */
+    function backFromSpotlight() {
+      const prev = prevVisibleTourStep(tourIndex);
+      if (prev >= 0) { tourIndex = prev; renderTourStep(); return; }
+      const last = TOUR_INTRO_PAGES[TOUR_INTRO_PAGES.length - 1];
+      if (last) showTourPage(last.name); else finishTour();
+    }
+
+    /** Modal-page Back: previous intro page, or the last spotlight from summary. */
+    function backTourPage() {
+      if (!tourActive) return;
+      if (tourPage === 'summary') { showLastSpotlight(); return; }
+      const prev = prevTourIntroPageName(tourPage);
+      if (prev) showTourPage(prev);
     }
 
     function showTourPage(name) {
@@ -2194,6 +2274,9 @@
       setTourStepCount(name === 'summary' ? tourTotalSteps()
         : introIdx >= 0 ? introIdx + 1 : 1);
       tourPageNext.textContent = name === 'summary' ? 'Start navigating' : 'Next →';
+      // Back is hidden on the first intro page; the summary always has a
+      // previous spotlight step (or the last intro page) to return to.
+      tourPageBack.hidden = name === 'summary' ? false : introIdx <= 0;
       calTourCount.hidden = true;
       tourModal.hidden = false;
       interfaceTour.hidden = true;
@@ -2315,6 +2398,14 @@
       if (!hasNextTourStep()) { showTourPage('summary'); return; }
       tourIndex++;
       renderTourStep();
+    });
+    tourPageBack.addEventListener('click', () => {
+      if (!tourActive) return;
+      backTourPage();
+    });
+    tourBack.addEventListener('click', () => {
+      if (!tourActive || tourStage !== 'spotlight') return;
+      backFromSpotlight();
     });
     window.addEventListener('resize', () => { if (tourStage === 'spotlight') positionTour(); });
     document.addEventListener('keydown', (e) => {
