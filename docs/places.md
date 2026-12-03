@@ -46,7 +46,7 @@ everyone's search without that review, and the site has **no backend and no
 
 ```json
 { "id": "su-subway", "names": ["Subway"], "category": "food",
-  "building": "SU", "room": "Subway" }
+  "building": "SU", "room": "112" }
 { "id": "statue", "names": ["Seawolf Statue"], "category": "landmark",
   "ll": [-149.82, 61.19], "floor": "01" }
 ```
@@ -57,9 +57,8 @@ everyone's search without that review, and the site has **no backend and no
   "SU 101" and routes to the room's doorway.
 - `ll` + `floor` is for places that are not a labelled room.
 - Favorites have the same location fields with a single `name`.
-- A place in a building that is not registered yet (EIB is AS162) is valid
-  but does not resolve; search says it is "not on the map yet", and the admin
-  page and smoke flag it.
+- A place in a building that is not registered is valid but does not resolve;
+  search says it is "not on the map yet", and the admin page and smoke flag it.
 
 ## Why it's built this way
 

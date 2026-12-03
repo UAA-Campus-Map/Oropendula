@@ -17,9 +17,9 @@ Public API: `gps(fix)`, `step({ stepLengthM, headingRad })`,
 
 **Both sources, always.** Switching modes is fragile (mode flaps, stale
 transitions). Instead, each source reports an **uncertainty** — GPS its
-`coords.accuracy`, PDR an error that grows with distance walked
-(`pdrBaseAccM + pdrDriftPerM · metresSinceCorrection`) — and the smaller one
-wins.
+`coords.accuracy`, PDR an error that grows with distance walked —
+`max(accuracyFloorM, pdrBaseAccM + pdrDriftPerM · metresSinceCorrection)`, with
+the floor raised after a manual anchor/seed — and the smaller one wins.
 
 **Automatic anchoring.** A good fix re-seeds the particle cloud, i.e. GPS acts as
 a free anchor and the two sources correct each other. Outdoors the cloud is put

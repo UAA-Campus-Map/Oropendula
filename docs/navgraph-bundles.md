@@ -15,8 +15,8 @@ omits everything that can be recreated cheaply:
 - a per-floor `sourceHash` of the wall/door inputs lets boot reject a bundle
   that no longer matches its floor JSON.
 
-The current campus (24 buildings, 75 floors) is about **32.7 MB raw** and
-**3.2 MB gzip**; the `.nvg.gz` files that cross the wire are comfortably below
+The current campus (26 buildings, 79 floors) is about **33.8 MB raw** and
+**3.3 MB gzip**; the `.nvg.gz` files that cross the wire are comfortably below
 the 30 MB target.
 
 ## Files and configuration
@@ -247,10 +247,10 @@ import {
 } from './navgraph-codec.mjs';
 ```
 
-#### `encodeFloorBlock(state)`
+#### `encodeFloorBlock(state, { sourceHash } = {})`
 
 ```js
-const { block, meta } = encodeFloorBlock(state);
+const { block, meta } = encodeFloorBlock(state, { sourceHash });
 ```
 
 - `state` is a `buildGraphState()` result.
@@ -258,7 +258,9 @@ const { block, meta } = encodeFloorBlock(state);
 - `meta` contains `nodes`, `edges`, `runs`, `origin`, `scale`, `OX`, `OY`, `W`,
   `H`, and `length`.
 - Throws on malformed state, invalid adjacency, unsupported blocked length,
-  duplicate/self edges, or a non-string `sourceHash`.
+  duplicate edges, or a non-string `sourceHash`. Self and lower-triangle
+  adjacency entries are ignored by the encoder (the bundle stores the upper
+  triangle once).
 
 This is the method used inside the import-tool bundle worker.
 
@@ -409,7 +411,7 @@ The bundle worker protocol is:
 
 ```js
 // main -> worker
-{ id, floorId, walls, doors }
+{ id, floorId, walls, doors, sourceHash, mask }
 
 // worker -> main
 { id, floorId, meta, block }   // block is a transferred ArrayBuffer
@@ -509,8 +511,8 @@ For a full artifact check:
 node gen-navgraphs.mjs --check
 ```
 
-Current output is 75 floors, 188,841 nodes, 6,748,849 undirected edges, about
-**32.7 MB raw** and **3.2 MB gzip** across the 24 per-building files.
+Current output is 79 floors, 194,012 nodes, 6,999,650 undirected edges, about
+**33.8 MB raw** and **3.3 MB gzip** across the 26 per-building files.
 
 ## Versioning
 

@@ -51,5 +51,5 @@ on the building outline.
 
 ## See also
 
-- [`geo.mjs`](geo.mjs) — the placement the alignment writes.
+- [`geo.md`](geo.md) — the placement the alignment writes.
 - [`apps.md`](apps.md) — `import.html`.

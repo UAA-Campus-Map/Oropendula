@@ -63,7 +63,7 @@ State machine `SEARCHING -> LOCKED(dir) -> (turn) -> SEARCHING`.
 - **Weak-field fallback (bridges):** at a skybridge landing the plan's bearing
   histogram can point the right way but still score under the gate, so the
   compass never locks. When the field is weak/absent AND the **bound floor's**
-  walkable space is clearly elongated (`corridorAxis`, 6:1), that axis is used
+  walkable space is clearly elongated (`corridorAxis`, 9:1), that axis is used
   as the allowed direction. Test the bound plan, not the union of same-level
   plans: the union merges through the bridge doorway and hides the elongation.
   Open rooms fail the aspect test, so this cannot snap there.

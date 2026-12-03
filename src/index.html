@@ -946,7 +946,7 @@
      * The allowed-directions field at the estimate, with a geometric fallback:
      * when the plan's histogram is too mixed to clear the snapper gate but the
      * walkable space is clearly elongated (a skybridge/short bridge landing),
-     * the corridor axis is the allowed direction. Open rooms fail the 6:1 test.
+     * the corridor axis is the allowed direction. Open rooms fail the 9:1 test.
      */
     function headingFieldFor(est) {
       const field = locator.headingField([est.lon, est.lat]);
@@ -1771,11 +1771,9 @@
     // bias eases back toward the raw compass so a bad offset can recover.
     const HEADING_BIAS_DECAY = 0.95;
     // Hallway compass-drift correction: while the walker goes straight down an
-    // elongated (>6:1) corridor, nudge the heading bias toward the corridor
-    // axis; stop on an intentional turn. The gate was 9:1 (fired on ~8% of real
-    // walkable samples); 6:1 roughly doubles that (~14%) while still rejecting
-    // squarish rooms. maxM = 17 m caps each ray (measurable chord up to 34 m);
-    // the old 15 m cap could not reach 9:1 on a hallway wider than 3.3 m. The
+    // elongated (>9:1) corridor, nudge the heading bias toward the corridor
+    // axis; stop on an intentional turn. maxM = 15 m caps each ray (measurable
+    // chord up to 30 m; the widest detectable hallway is 2*15/9 ~ 3.3 m). The
     // correction is SESSION-ONLY - it deliberately does NOT touch localStorage,
     // so a reload returns to the walk-calibrated bias.
     // Compass snapping: the floor's allowed directions (corridor axes, junction

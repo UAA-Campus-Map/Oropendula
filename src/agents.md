@@ -1,6 +1,7 @@
 # Campus Router — Agent Notes
 
-Tiered indoor/outdoor wayfinding over five UAA buildings (Anchorage, AK) from
+Tiered indoor/outdoor wayfinding over the 26 registered UAA buildings
+(Anchorage, AK) from
 DXF floor plans plus OpenStreetMap data. Plain static site: ES modules, no
 build step, no npm dependencies in the app itself.
 
@@ -25,7 +26,7 @@ in code, docs, deployment, and import-tool settings.
   `buildingAt` and route attachment. Walls are *obstacles*; it routes free space around them on a
   ~0.1 m grid extending ~0.45 m past the wall bbox. `isWalkable(ll)` is an O(1)
   lookup into that same clearance raster (used by the PDR particle filter and
-  the GPS-validity gate); `nearestWalkable(ll, radiusCells)` spirals out to the
+  the GPS-validity gate); `nearestWalkable(ll, maxRadius)` spirals out to the
   closest free cell. Other additive surface: the attachment API (Performance,
   item 2) and `buildGraphState(walls, doors = [], { passages })` /
   `graphFromState(state)` — the graph as
@@ -75,8 +76,8 @@ in code, docs, deployment, and import-tool settings.
 - `osm.mjs` — translates OSM road/path data into the custom shape format on a
   `PATHS` layer (see below). Direct reader over the basemap PMTiles archive.
 - `pmtiles-node.mjs` — dependency-free PMTiles v3 reader (header + leaf-dir
-  walk + Hilbert tile IDs) for Node; used by smoke tests only. Byte-identical
-  output to the official library.
+  walk + Hilbert tile IDs) for Node; used by the smoke tests and `gen-osm.mjs`.
+  Byte-identical output to the official library.
 - **`buildings-config.json`** (repo root) — the building registrations. index.html
   fetches it at boot (top-level await; **no fallback** — the app will not boot
   without it). Produced by import.html.
@@ -86,8 +87,9 @@ in code, docs, deployment, and import-tool settings.
   plan onto the basemap (draggable datum dot + rotation ring, arrow-key nudges,
   degrees rotation UI storing radians), and edit per-floor overrides. The
   **align to ground** button best-fits the selected floor's
-  exterior perimeter onto the building's ground floor (see `align.mjs`);
-  stairs are deliberately not used as anchors, elevators are. Persists
+  exterior perimeter onto the building's ground floor (see `align.mjs`): it
+  takes the convex hull of the floor's wall endpoints, forces the floor's
+  rotation to the parent's, then solves a translation only. Persists
   work-in-progress to localStorage. Its **Deploy** section writes a drop-in
   `buildings-config.json` (with every floor's portal cache), `osm-paths.json`
   (in-browser PMTiles decode, same bbox/schema as gen-osm.mjs), and on demand
@@ -261,8 +263,9 @@ other, then mark a **skybridge** portal on each side (see below).
 A skybridge is its own manually-placed portal type, **not** an exit. The import
 tool's **Place bridge / Remove bridge** modes write
 `floor.skybridges: [{id, dxf, to?, toFloor?}]`; the **destination building**
-select marks `to` (another building's id) and the **destination floor** select
-marks `toFloor` on newly placed bridges; **Set destination** re-marks an
+select marks `to` (another building's id) and, in `import-v2.html`, the
+**destination floor** select marks `toFloor` on newly placed bridges;
+**Set destination** re-marks an
 existing dot (with "auto" selected it clears the marks). `toFloor` pins the
 pair to one floor when a building has several skybridge portals (ECB has two
 to the same building on different floors). The map labels each dot with its
@@ -273,8 +276,8 @@ pairs where either side's `to` names the other's building and any `toFloor`
 matches the other floor: mutual marks, then one-sided, each shortest-first,
 one partner per portal. Explicit links ignore `SKYBRIDGE_MAX_M` and the floor
 number unless `toFloor` pins it — the marks say exactly which
-bridge goes where (AS121-01 ↔ AS119-02 is ~126 m and crosses a grade change;
-the earlier same-floor rule and the 120 m cap both blocked it). Unmarked
+bridge goes where (AS121-02 ↔ AS120-02 is an explicit pair; the earlier
+same-floor rule and the 120 m cap could block such links). Unmarked
 bridges then fall back to greedy min-distance matching within the cap, preferring
 the same floor *number* (so DXFs labelling the storey "2" vs "02" still link)
 but allowing a cross-floor pair when that is the only candidate. One partner per
@@ -380,10 +383,10 @@ The campus grew to 24 buildings / 75 floors and load was once ~40 s. Fixes so fa
    (one Dijkstra from an attachment set), `distToAttach(run, att)`, and
    `pathToAttach(run, att)`. `buildCampusRouter` attaches each exit once and
    runs **one Dijkstra per exit** to fill the whole floor matrix; `buildingAt`
-   uses a per-floor bbox reject + `attach`; and `origin/destinationCosts`
-   compute costs from one attach + one Dijkstra, with polylines materialised
-   only for the exit the route actually uses (`originSegments` /
-   `destinationSegments`). Result: `buildCampusRouter` 29 s → ~3 s, per-route
+   uses a per-floor bbox reject + `attach`; and `attachToFloor` /
+   `outdoorAttachment` compute route costs from one attach + one Dijkstra, with
+   polylines materialised only for the exits the route actually uses. Result:
+   `buildCampusRouter` 29 s → ~3 s, per-route
    934 ms → ~70 ms. The API is exact (same visibility test as `findPath`), so
    no behaviour change.
 3. **OSM paths cache** — `osm-paths.json` (bbox + shapes) is decoded from the
@@ -415,7 +418,8 @@ The campus grew to 24 buildings / 75 floors and load was once ~40 s. Fixes so fa
    It now prefetches **every** floor JSON concurrently at module load
    (`floorPrefetch`, storing `{data}|{error}` so a failure cannot surface as
    an unhandled rejection) and starts the OSM cache fetch using a
-   config-derived bbox (`outdoorBBoxFromConfig`, mirroring gen-osm.mjs), so
+   config-derived bbox (`outdoorBBoxFromConfig`, covering portals only;
+   `gen-osm.mjs` also includes each floor's `wallBBox`), so
    neither waits for navGraphs. `style.load` awaits the prefetches and builds
    floors sequentially (CPU-bound), yielding per floor so the status line
    paints. `<link rel=modulepreload>` for the three maplibre modules and
@@ -519,7 +523,7 @@ showRoomLabels, wallLayerId?, roomLayerId?}]}`.
   refresh changed walls only on AS105-02, AS121-03 and AS150-02; those three
   bundles were regenerated.
 
-Current data: **24 registered buildings, 75 floors** (see
+Current data: **26 registered buildings, 79 floors** (see
 `buildings-config.json`; AS112 is registered). Effective exterior doors are the
 manual `floor.exits` list, falling back to the algorithm's portal cache; smoke
 checks every floor and every building's exits.
@@ -644,7 +648,7 @@ and a learned "mouse sensor"/optical flow was judged the wrong tool for a
   the snapper cannot fight a legitimate turn or leave the heading short of it.
   At a **skybridge landing** the plan's bearing histogram is right but too
   mixed to clear `minConfidence` (AS120-02: one candidate, confidence 0.31), so
-  the app falls back to `corridorAxis` on the BOUND floor (6:1 aspect) and locks
+  the app falls back to `corridorAxis` on the BOUND floor (9:1 aspect) and locks
   to that axis; open rooms fail the aspect test. Free roam disables snapping
   only when the estimate is genuinely off-plan, so a stray indoor GPS fix cannot
   switch the lock off over a bridge.
@@ -659,12 +663,13 @@ and a learned "mouse sensor"/optical flow was judged the wrong tool for a
   runtime ray-cast from the current PDR estimate over `navGraph.isWalkable`: it
   measures the full free chord ALONG a candidate bearing vs the full chord
   ACROSS it and demands
-  **aspect ratio ≥ 6:1** (`maxM = 17 m` caps each ray, so the measurable chord
-  is up to 34 m; the widest detectable hallway is `2·maxM/6 ≈ 5.7 m`). The gate
-  was 9:1 with `maxM = 15 m`, which fired on only ~8% of real walkable samples
-  and could not even reach 9:1 on a hallway wider than 3.3 m; 6:1 with the 17 m
-  ray roughly doubles the rate (measured **6.4% → 12.1% over 8907 samples on all
-  75 floors**) while still rejecting squarish rooms. The sum-of-opposite-rays geometry
+  **aspect ratio ≥ 9:1** (`maxM = 15 m` caps each ray, so the measurable chord
+  is up to 30 m; the widest detectable hallway is `2·maxM/9 ≈ 3.3 m`). The smoke
+  test compares this with a looser 6:1 gate using 17 m rays (measurable chord up
+  to 34 m, widest hallway ≈ 5.7 m), which fires more often (measured
+  **6.4% → 12.1% over 8907 samples on all floors**) while still rejecting
+  squarish rooms; the looser values are a test comparison, not the live default.
+  The sum-of-opposite-rays geometry
   makes the gate honest:
   open rooms/atria, wide lobbies, intersections (the cross-corridor blows up the
   across-run) and L-corners (both chords long) all return `null`, so the heading
@@ -914,12 +919,13 @@ geo.mjs, osm.mjs, align.mjs, buildings-config.json, a building registration, a
 floor JSON or a navGraph bundle.
 **It takes category arguments so you don't run the whole suite every time**
 (`node smoke.mjs --list` shows them): `align, walkability, pdr, corridor,
-arbiter, portals, router, osm, multifloor, motion, autocal, anchorcal,
-headingfield, doorways, roompin, places`. No args = everything (the full gate is
-minutes, dominated by `router`/`multifloor` and the live OSM fetch). The groups
-that need no real-floor load (`motion pdr arbiter autocal anchorcal headingfield
-doorways roompin`) run in seconds/`<1 s`:
-`node smoke.mjs motion pdr arbiter autocal anchorcal headingfield doorways roompin`.
+arbiter, portals, router, osm, multifloor, motion, magnetometer, autocal,
+anchorcal, headingfield, doorways, roompin, walkable, places`. No args =
+everything (the full gate is minutes, dominated by `router`/`multifloor` and the
+live OSM fetch). The groups that need no shared floor corpus (`motion
+magnetometer pdr arbiter autocal anchorcal headingfield doorways roompin
+walkable`) run in seconds/`<1 s`:
+`node smoke.mjs motion magnetometer pdr arbiter autocal anchorcal headingfield doorways roompin walkable`.
 `places` reads the floor JSON room labels but builds no navGraph; `doorways`
 reads one real floor (AS121-02) and `roompin` builds it. The building-loading
 groups share one load. It covers:
@@ -950,7 +956,7 @@ The building-pair check now starts at a real exit for each building (the old
 checks outdoor cuts against level-1 walls only, since a ground path may pass
 under an upper-floor bridge (AS164-03).
 
-The full suite is several hundred checks over 24 buildings / 75 floors; runtime
+The full suite is several hundred checks over 26 buildings / 79 floors; runtime
 varies with machine load and the live OSM fetch. `router` loads the real campus
 and takes minutes; use the focused categories while iterating.
 
@@ -1003,13 +1009,12 @@ site should always reflect the working tree. Workflow for every task:
 2. Deploy **only the files you changed** (see below), then verify.
 
 The site is served from `root@uaa-campus-map.net:/usr/share/nginx/html`.
-`deploy.sh` (git-ignored) shows how - the host, the destination path and the
-`scp` usage; read it before deploying:
+A bulk copy looks like this (the local `deploy.sh`, if present, is git-ignored):
 
     scp -r *.html root@uaa-campus-map.net:/usr/share/nginx/html
     # ...and *.png, *.json, *.mjs
 
-**Do not run `deploy.sh` for a normal change** - its globs re-upload the whole
+**Do not use a bulk copy for a normal change** - its globs re-upload the whole
 directory (every floor JSON, the ~30 MB `scak.pmtiles`, the MapLibre bundle)
 every time. After a major change:
 
@@ -1078,7 +1083,7 @@ This MapLibre build has no `line-z-offset`, so extrusions are the only way to
 lift geometry (the MapLibre "display buildings in 3D" / "extrude polygons for
 3D indoor mapping" examples are the pattern):
 
-- Elevation: `FLOOR_HEIGHT_M = 5.5`, base = `(floorNum(floorId) - 1) * 5.5`; a
+- Elevation: `FLOOR_HEIGHT_M = 5.5`, base = `(floorLevelOf(floorId) - 1) * 5.5`; a
   floor's walls extrude `base -> base + 5.3`.
 - Static structure source `campus-3d` (built once, `buildStructure3D`): each
   wall `obstacleLines` segment becomes a thin quad (±0.125 m, pure arithmetic),
@@ -1203,16 +1208,17 @@ registration id (`AS103`) also works, and the longest known code prefix wins so
 never disagree. Matching is case/space-insensitive, exact first then prefix;
 an exact hit on the floor whose level equals the room's first digit wins
 (`114A` -> floor `01`). The destination is the room's **DOORWAY, not its
-number label**: `loadFloor` also extracts the `DOORS`-layer leaf midpoints
-(`doorPoints`), and `doorwayFor` picks the nearest door whose straight segment
-from the label stays walkable (no wall between -> same open space, so it is the
-room's door, not an adjacent room's). Falls back to the label when no such door
-exists. `runSearch` routes from the live GPS/PDR estimate when
+number label**: `loadFloor` builds wall-aligned `doorways` and also extracts the
+`DOORS`-layer leaf midpoints (`doorPoints`). `doorwayFor` prefers the
+`floor.doorways` positions (falling back to `doorPoints`) and picks the nearest
+door whose straight segment from the label stays walkable (no wall between ->
+same open space, so it is the room's door, not an adjacent room's). Falls back
+to the label when no such door exists. `runSearch` routes from the live GPS/PDR estimate when
 "My Location" is running, else the map centre, makes the hit the destination
 marker/pin, and draws the route. **Route entry does not change the floor or zoom
 to the destination**: it fits the view to the whole route and reveals the
-destination pin (see the app notes below). AS112 (WWA) is not registered in
-`buildings-config.json`, so it is not searchable.
+destination pin (see the app notes below). AS112 (WWA) is registered, so it is
+searchable by either code.
 
 The room lookup (`splitRoomQuery`, `findRoom`, `findRoomExact`, `doorwayFor`)
 lives in **`places.mjs`**, shared with `places.html`, `roompin.mjs` and smoke.
@@ -1334,7 +1340,7 @@ Hard-won notes:
   text is only written when it changes.
 - **navGraph builds run in a Worker** (`navgraph-worker.mjs`, one module worker
   created at module load). `buildGraphState` is ~0.1-1.2 s per floor on desktop
-  (3-4x mobile) and boot once ran it synchronously for every floor (75 today;
+  (3-4x mobile) and boot once ran it synchronously for every floor (79 today;
   **~6.7 s** desktop / ~20 s+ mobile of frozen main thread in ~1 s chunks).
   Cached bundles now avoid the build for most floors; the worker remains the
   fallback for a missing/stale bundle and for the import tool.

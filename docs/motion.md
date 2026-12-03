@@ -79,8 +79,10 @@ compass is stale" rule:
   `HeadingTracker.setMagneticDisturbance()` from `magnetometer.mjs`
   (`MagneticFieldTracker`), the fast magnitude-based signal. The two gates
   compose.
-- **No gyro / `fusion: false`**: the tracker is exactly the old compass-only
-  smoother, so Firefox/desktop and the legacy tests are unaffected.
+- **No gyro / `fusion: false`**: the tracker behaves like the legacy smoother —
+  compass smoothing plus gyro bridging only while the compass is stale (so it
+  is compass-only when no gyro arrives). Firefox/desktop and the legacy tests
+  are unaffected.
 
 Compass samples are smoothed **circularly** (sin/cos accumulators, so the value
 never jumps across the ±π seam) with a time-based low-pass. `rawHeading` is the
@@ -98,8 +100,9 @@ All headings are **true-north** radians clockwise from north. Raw magnetometer
 headings are magnetic and add `DECLINATION_E_DEG` (+15.4° at Anchorage,
 WMM2025). iOS `webkitCompassHeading` depends on Location Services (true when
 on); `deviceorientationabsolute` is OS-fused. Frames are **never mixed**:
-`createMotion` uses one primary source — `raw-mag` (opportunistic Generic
-Sensor magnetometer), else `os-fused`, else the calibrated `relative` frame.
+`createMotion` uses the calibrated `relative` frame when that mode is selected;
+otherwise it prefers `raw-mag` (opportunistic Generic Sensor magnetometer) and
+falls back to `os-fused`.
 
 ### Step length (`StepLengthModel`)
 
@@ -135,8 +138,8 @@ method-choice tap, which is the user gesture iOS requires.
 - `StepDetector.push({t, ax, ay, az})` returns an array of step timestamps
   detected by that sample (usually empty or one; the confirmation moment can
   return several buffered ones). `steps` is the running total.
-- `StepLengthModel.lengthFor(cadenceHz)` returns `base` when cadence is unknown,
-  and always clamps to `[min, max]`.
+- `StepLengthModel.lengthFor(cadenceHz)` returns `base` unchanged when cadence
+  is unknown or non-positive; otherwise it clamps to `[min, max]`.
 - `WalkCalibrator` is the one-shot "walk a known line" helper.
 
 ## See also

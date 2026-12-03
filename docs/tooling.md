@@ -1,8 +1,9 @@
 # Tooling — workers, generators, and the test suite
 
-These files are **not** imported by the app's runtime path (except the workers,
-which the app spawns). They exist to build data, move work off the main thread,
-or verify behaviour.
+These files are **not** part of the app's main runtime path, except the workers
+the app spawns (`navgraph-worker.mjs`), `navgraph-bundle-runtime.mjs` (imported
+by `app.html`), and `navgraph-bundle-worker.mjs` (spawned by the import tool).
+They exist to build data, move work off the main thread, or verify behaviour.
 
 ## Web Workers
 
@@ -92,20 +93,24 @@ tool) and deploy the JSON and bundle together.
 
 ```
 align, walkability, pdr, corridor, arbiter, portals, router, osm, multifloor,
-motion, autocal, anchorcal, headingfield, doorways, roompin, places
+motion, magnetometer, autocal, anchorcal, headingfield, doorways, roompin,
+walkable, places
 ```
 
-The fast subset that needs **no real-floor navGraph build**:
+The fast subset that avoids the **shared real-floor corpus** (though `doorways`
+builds AS121-02 and `roompin` builds its own three floor fixtures):
 
 ```
-node smoke.mjs motion pdr arbiter autocal anchorcal headingfield doorways places
+node smoke.mjs motion magnetometer pdr arbiter autocal anchorcal headingfield doorways roompin walkable places
 ```
 
 (`places` reads the floor JSONs' room labels but builds no navGraph; see
-`places.md`. `roompin` builds one real floor, AS121-02.)
+`places.md`. `roompin` builds three real floors: AS121-02, AS162-02 and
+AS101-02.)
 
-Everything else loads the real floors (shared across groups via
-`basis-worker`).
+The shared-corpus categories are `walkability`, `portals`, `router`, `osm`,
+`multifloor` and `corridor`; `align`, `magnetometer` and `walkable` run
+synthetically and load no floors (shared floor loads use `basis-worker`).
 
 The shared floor load uses the **shipped navGraph bundles** (`graphUrl`, the
 same `.nvg.gz` the app loads) instead of rasterising walls: each floor's

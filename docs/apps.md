@@ -1,8 +1,9 @@
 # HTML entry points
 
-The project has no build step and no npm dependencies: each page is a single
-HTML file with inline CSS, markup and a `<script type="module">` that imports the
-`src/*.mjs` modules. Serve the `src/` folder statically (e.g.
+The project has no build step and no npm dependencies: most pages are single
+HTML files with inline CSS, markup and a `<script type="module">` that imports
+the `src/*.mjs` modules (`import-progress.html` is a standalone dashboard with a
+plain inline script). Serve the `src/` folder statically (e.g.
 `python3 -m http.server 8765`) and open a page.
 
 Production entry point: **https://uaa-campus-map.net** (the previous hostname
@@ -16,7 +17,8 @@ navGraph bundles, place search/favorites, Room Pin, interior-door blocking and
 the calibration modal). Presentation: glass surfaces,
 CSS custom properties, light/dark via `prefers-color-scheme`, safe-area insets, a
 top bar (search + floor stepper + status chip), right-edge icon buttons,
-bottom-left action pills, a branded splash, and subtle haptics.
+bottom-left action pills, a branded splash (**Arctic Tern / Campus
+Navigation**), and subtle haptics.
 
 - **Route preview** is a top-anchored expandable card (`showRoute` →
   `routePreviewSteps`/`routeStepEl`) with tappable legs that fly the map to where
@@ -235,8 +237,8 @@ still open calibration manually from Advanced Settings.
 The older desktop-friendly UI, sharing the core routing/PDR modules but **not**
 the app’s cached-bundle boot, place/favorites features, Room Pin, interior-door
 blocking or calibration modal. It retains the line-walk "Calibrate walking
-model" panel. `?dev=1` reveals the developer "Find Path" button and the on-map
-particle overlay.
+model" panel. `?dev=1` reveals the developer "Find Path" button; the particle cloud is the
+production position indicator and is shown regardless.
 
 ### Archived demos
 

@@ -59,7 +59,8 @@ pile up against a wall. Doorways work for particles whose step threads the gap.
 **Cheap priors sharpen a weak signal.** A **forward-hemisphere** prior
 down-weights particles behind the (measured) heading, and the arbiter's
 **accuracy radius** bounds how far a particle may live from the cloud mean. A
-U-turn step or a stall-recovery step lifts both.
+U-turn step lifts the forward-hemisphere prior; a stall-recovery step lifts
+both.
 
 **It must be able to recover.** If the cloud is misplaced and *every* step is
 blocked, a **last-resort recovery** re-seeds the cloud from a single anchor:
@@ -72,9 +73,11 @@ centreline. The **stall guard** below also relaxes the priors for a few steps
 so the noise re-diffuses the cloud toward a doorway — while collision stays on,
 so a particle still never crosses a wall.
 
-**Never report an impossible point.** `estimate()` averages only walkable
-particles (a cloud straddling a thin wall would otherwise average *into* the
-wall) and falls back to the heaviest walkable particle.
+**Never report an impossible point while the cloud is on-plan.** `estimate()`
+averages only walkable particles (a cloud straddling a thin wall would otherwise
+average *into* the wall) and falls back to the heaviest walkable particle. If
+every particle is off-plan it deliberately reports the raw weighted mean so
+there is still a fix (an anchor / GPS / the stall guard recovers).
 
 **It is a tracker, not a global localiser.** With no absolute measurement the
 filter is translation-invariant: a straight hallway is equally consistent with
@@ -100,7 +103,7 @@ the belief does *not* collapse on its own.)
   outdoor PDR works even without free roam / GPS.
 - `points()` returns `{ lon, lat, w }` for the map overlay (`w` is relative
   weight); empty until seeded.
-- `predict` accepts an optional `headingSigma` (radians) from the fusion
+- `predict` accepts an optional `headingSigmaRad` (radians) from the fusion
   core; it narrows the per-step jitter when the compass is trusted and widens it
   while coasting on the gyro, never beyond the configured `headingJitterDeg`.
   `null` keeps the legacy fixed jitter.

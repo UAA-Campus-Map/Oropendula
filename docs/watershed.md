@@ -33,8 +33,9 @@ module derives doors from a segmentation instead of from leaf geometry.
    bridged across **one layer of unblocked cells**, and split into
    **8-connected components**. Watershed fronts often meet along a diagonal
    stair-step, so this bridge keeps one physical opening as one door; a wall
-   still separates genuine openings. Each throat's width is `2 × max DT` on its
-   component.
+   still separates genuine openings. Each throat's width is `2 × max DT × cell`
+   on its component (`DT` is in grid-cell counts, so the cell size converts it
+   to metres).
 5. **4-colouring**: greedy colouring of the region-adjacency graph (4 colours by
    default; a 5th only if a floor forces it).
 

@@ -6,7 +6,9 @@
 everything above that: how floors connect vertically, how buildings connect to
 each other and to the outdoors, and how to plan a trip across all of it.
 
-- `buildCampusRouter(buildings, outdoorShapes?)` → `{ route, buildingAt, stats }`.
+- `buildCampusRouter(buildings, outdoorShapes?, ignorePortals?)` →
+  `{ route, buildingAt, stats }` (`ignorePortals` is `'stairs'`, `'elevator'`,
+  or null).
   - `route(startLL, endLL, { startFloor, endFloor, avoidPortals })` → a route
     object `{ segments, portals, totalSeconds, totalMeters, summary }`, or
     `null`. `portals` lists the exterior doors, connectors and interior doors
@@ -21,9 +23,11 @@ each other and to the outdoors, and how to plan a trip across all of it.
 
 **Two graphs, two scales.** Local navigation (a corridor, a room) is a fine
 Dijkstra per floor. Inter-building navigation is a small **macro graph** whose
-nodes are *building exits*; its edges are:
+nodes are exterior doors, skybridge portals and elevator/stair connector stops;
+its edges are:
 
-- same-building edges: indoor ground-floor path lengths between exits,
+- same-building, same-floor edges: indoor path lengths between any two macro
+  nodes on that floor (on every floor),
 - cross-building edges: outdoor path lengths,
 - vertical edges: elevator/stair stops linking floors,
 - skybridge edges: explicit floor-to-floor bridges (the two ends may be on
@@ -48,8 +52,9 @@ the buildings' wall segments, and very short stitches re-join split ways.
 
 **Crossing a road is heavily penalised.** OSM shapes carry their `kind`/`name`,
 so the outdoor graph can tell a footpath from a road. An edge that properly
-crosses a named `major_road`/`minor_road` (Providence Dr, Piper St, Seawolf Dr,
-...) gets `ROAD_CROSS_PENALTY_M` added to its routing weight; walking **along** a
+crosses any `major_road` (named or not) or a named `minor_road` (Providence Dr,
+Piper St, Seawolf Dr, ...) gets `ROAD_CROSS_PENALTY_M` added to its routing
+weight; walking **along** a
 road (parallel/collinear) is free, and unnamed minor roads (parking aisles) are
 ignored. Internal campus ways that OSM still tags as roads are exempt by name
 (`ROAD_PENALTY_EXEMPT`, currently **Spirit Way** and **Seawolf Drive**). The
@@ -106,8 +111,9 @@ same-floor trips short-circuit to a single indoor leg.
 - A `skybridge` route segment carries both `fromFloor` and `toFloor`; the app
   draws it on both 2D floors and shows the floor change in the route step.
 - Outdoor edges never cross a wall — enforced against `buildObstacleIndex`.
-- `stats` reports nodes/edges/exits and build time; the app shows it in the
-  calibration panel's debug line.
+- `stats` reports buildings, macro-node count, exits, macro/skybridge/outdoor
+  edge counts and build time; the app shows buildings, total floor nodes, exits,
+  outdoor path nodes and build time in the calibration panel's debug line.
 
 ## See also
 

@@ -36,17 +36,18 @@ The runtime pipeline runs **sensors → motion → locate → arbiter → app**:
 | 5 | [pmtiles-node.md](pmtiles-node.md) | `pmtiles-node.mjs` | dependency-free PMTiles reader for the tests |
 | 6 | [motion.md](motion.md) | `motion.mjs` | step detection, compass/gyro fusion heading, step-length model, sensor wiring |
 | 6a | [magnetometer.md](magnetometer.md) | `magnetometer.mjs` | magnetic disturbance detection, hard/soft-iron fit, tilt heading |
-| 6a | [doorways.md](doorways.md) | `doorways.mjs` | DOOR-leaf clustering, wall-aligned barriers, crossing tests |
-| 6b | [roompin.md](roompin.md) | `roompin.mjs` | exact room -> watershed throat -> outside point |
-| 6c | [watershed.md](watershed.md) | `watershed.mjs` | room/corridor segmentation, throats = doors, 4-colouring |
+| 6b | [doorways.md](doorways.md) | `doorways.mjs` | DOOR-leaf clustering, wall-aligned barriers, crossing tests |
+| 6c | [roompin.md](roompin.md) | `roompin.mjs` | exact room -> watershed throat -> outside point |
+| 6d | [watershed.md](watershed.md) | `watershed.mjs` | room/corridor segmentation, throats = doors, 4-colouring |
 | 7 | [locate.md](locate.md) | `locate.mjs` | the map-matching **particle filter** (PDR) + corridor heading |
+| 7a | [headingfield.md](headingfield.md) | `headingfield.mjs` | allowed compass directions + corridor/doorway snapping |
 | 8 | [arbiter.md](arbiter.md) | `arbiter.mjs` | fuses GPS and PDR continuously, picks the more certain one |
 | 9 | [autocal.md](autocal.md) | `autocal.mjs` | online step-length calibration from GPS |
 | 9a | [anchorcal.md](anchorcal.md) | `anchorcal.mjs` | step-length refinement from manual position pairs |
 | 10 | [align.md](align.md) | `align.mjs` | rigid floor alignment for the import tool |
 | 10a | [floors.md](floors.md) | `floors.mjs` | basement ordering, labels and 3D levels |
 | 11 | [tooling.md](tooling.md) | workers + scripts | `gen-osm`, `gen-navgraphs`, `gen-portals`, `navgraph-worker`, `navgraph-bundle-worker`, `zip`, `basis-worker`, `smoke.mjs` |
-| 12 | [apps.md](apps.md) | HTML entry points | `app.html`, `index.html`, `import.html`, `places.html`, `locate-test.html` |
+| 12 | [apps.md](apps.md) | HTML entry points | `app.html`, `index.html`, `import.html`, `import-v2.html`, `import-progress.html`, `places.html`, `locate-test.html`, `watershed.html` |
 | 13 | [places.md](places.md) | `places.mjs` | place nicknames in search, student favorites, form voting |
 
 ## How to keep these true

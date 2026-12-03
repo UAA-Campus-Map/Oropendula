@@ -55,9 +55,10 @@ or `{ error }` when the plan cannot be flooded.
 4. **Outdoor flood.** BFS over free cells from the outdoor seed.
 5. **Indoor validation.** The auto indoor seed is a **room label** chosen by the
    import tool: a room-number label 0.6–6 m from the walls (farthest in that
-   band), else the closest label. `indoorSeed` overrides it. `leak` is true when
-   the outdoor flood reached that seed. If no seed can be found at all, the
-   result is `{ error }`.
+   band), else the closest label. `indoorSeed` overrides it; when it is omitted,
+   `floodIndoor` falls back to the deepest non-outdoor cell. `leak` is true when
+   the outdoor flood reached that seed. If no free indoor cell exists at all,
+   the result is `{ error }`.
 6. **Mask.** A cell inside the wall bbox that the outdoor flood did not reach
    is indoor (`data = 1`), except real walls. Artificial seal cells are indoor:
    they are the doorway threshold, and the navGraph wall raster still blocks the
