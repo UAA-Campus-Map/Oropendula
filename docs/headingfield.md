@@ -45,9 +45,14 @@ it crosses, so a query cell finds crossing segments, not just midpoints). Then:
 - Gathers passages within `radiusM` (default 4.5 m) of the point.
 - Bins their bearings (72 bins), smooths circularly, and returns the distinct
   peaks as `candidates` (strongest first) with `axis` = the strongest.
-- `confidence = (strongest peak) / (total weight)` — high in a corridor
-  (bearings concentrate on the axis), lower at a junction (~0.5), low in an open
-  room (bearings fan out). The snapper ignores a field below `minConfidence`.
+- The peaks come from a **structural** histogram that weights each passage by
+  `(length / (distance + 0.5 m))²`. A long passage running past the point (the
+  corridor itself) therefore outweighs the short cross links of the visibility
+  graph, which used to fan the histogram out and made corridors look weak.
+- `confidence` is the share of the **unweighted** nearby passage mass within
+  ±20° of that structural axis: near 1 in a corridor, about 0.5 at a T junction
+  (two exhaustive branches), about 0.3 in a square room (the fan covers the
+  circle). The snapper ignores a field below `minConfidence`.
 
 ## Snapping: `CompassSnapper`
 
@@ -56,13 +61,12 @@ State machine `SEARCHING -> LOCKED(dir) -> (turn) -> SEARCHING`.
 - **SEARCHING:** lock the nearest candidate within `snapTol` (35°) once the field
   is confident enough (`minConfidence`, 0.4).
 - **Weak-field fallback (bridges):** at a skybridge landing the plan's bearing
-  histogram can point the right way but score just under the gate (AS120-02's
-  landing: one candidate at ~71°, confidence 0.31), so the compass never locks.
-  When the field is weak/absent AND the **bound floor's** walkable space is
-  clearly elongated (`corridorAxis`, 6:1), that axis is used as the allowed
-  direction. Test the bound plan, not the union of same-level plans: the union
-  merges through the bridge doorway and hides the elongation. Open rooms fail
-  the aspect test, so this cannot snap there.
+  histogram can point the right way but still score under the gate, so the
+  compass never locks. When the field is weak/absent AND the **bound floor's**
+  walkable space is clearly elongated (`corridorAxis`, 6:1), that axis is used
+  as the allowed direction. Test the bound plan, not the union of same-level
+  plans: the union merges through the bridge doorway and hides the elongation.
+  Open rooms fail the aspect test, so this cannot snap there.
 - **LOCKED:** pull the heading toward `dir` with a small, bounded correction
   (`gain` 0.5, deadband 3°, clamp 3°/step, distrust > 50°) — never a hard
   quantise, so the readout stays continuous.
@@ -105,6 +109,20 @@ stairwells, elevators) that a disturbed compass could hide.
 
 Indoors the heading field remains the magnetic-free absolute direction witness;
 it is also what the app uses to re-bias after a long gyro-only coast.
+
+## Debug overlay
+
+Advanced Settings → **Compass & graph** → *Debug* → **Show heading field
+(debug)** draws the field for the selected floor level: samples every 2 m on
+walkable ground, queries the best-confidence plan at each point, and draws the
+top three candidate bearings as 3 m lines through the sample. Colour runs grey
+(0.1) → amber (0.3) → green (0.6) with confidence; samples with no passage
+within 4.5 m stay blank. The **background** tiles the same 2 m grid: green
+where the field meets the snapper's `minConfidence` gate (the heading can
+actually be corrected there), amber where a field exists but is too weak to
+snap. Amber cells can still be corrected by the `corridorAxis` fallback when the
+space is clearly elongated; the overlay shows only the plan field. Session-only
+and hidden in 3D.
 
 ## See also
 

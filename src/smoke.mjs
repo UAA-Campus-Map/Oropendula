@@ -547,7 +547,7 @@ console.log('\nHallway lock on real floors (corridorAxis trigger rate):');
       }
     }
     check('real walkable space offers allowed directions to snap to',
-      tested > 0 && snaps / Math.max(1, tested) > 0.15,
+      tested > 0 && snaps / Math.max(1, tested) > 0.4,
       `${(100 * snaps / Math.max(1, tested)).toFixed(1)}% of ${tested}`);
   }
 }
@@ -3400,6 +3400,19 @@ if (want('headingfield')) {
     const q = corridor.query([4.5, 0]);
     check('a corridor has one dominant east-west axis',
       q && distPi(q.axis, Math.PI / 2) < 5 * DEG && q.confidence > 0.6,
+      q ? `${(q.axis / DEG).toFixed(0)} deg, conf ${q.confidence.toFixed(2)}` : 'null');
+  }
+
+  // --- side rooms must not dilute the corridor axis -------------------------
+  // The visibility graph links corridor nodes to nodes in rooms beside it, so a
+  // naive bearing histogram fanning out saw a "weak" corridor. The structural
+  // (length/distance)^2 weighting keeps the long corridor passage dominant.
+  {
+    const g = link([[0, 0], [3, 0], [6, 0], [9, 0],
+      [3, 4], [3, -4], [6, 4], [6, -4]]);
+    const q = fieldOf(g).query([4.5, 0]);
+    check('side rooms do not dilute the corridor axis',
+      q && distPi(q.axis, Math.PI / 2) < 8 * DEG && q.confidence > 0.3,
       q ? `${(q.axis / DEG).toFixed(0)} deg, conf ${q.confidence.toFixed(2)}` : 'null');
   }
 

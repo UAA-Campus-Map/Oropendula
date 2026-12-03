@@ -1353,6 +1353,13 @@
           <div id="graph-stats" class="info-value" style="color:var(--muted);font-size:0.75rem">Not built</div>
           <div class="info-label" style="margin-top:8px">Debug</div>
           <label class="switch-row">
+            <span>Show heading field (debug)</span>
+            <input type="checkbox" id="heading-field-toggle" class="switch" />
+          </label>
+          <div class="info-value" style="color:var(--muted);font-size:0.7rem;margin:-2px 0 4px">
+            green = field active · amber = weak field
+          </div>
+          <label class="switch-row">
             <span>Show particle cloud (debug)</span>
             <input type="checkbox" id="particles-toggle" class="switch" />
           </label>
@@ -1632,7 +1639,9 @@
     let destinationRevealed = false;
     let is3D = false;            // starts in 2D; toggled by the view button
     let showRegions = false;     // DEBUG: watershed region overlay (Advanced -> Debug)
+    let showHeadingField = false; // DEBUG: allowed compass directions (Advanced -> Debug)
     let showParticles = false;   // DEBUG: particle dots (production shows the accuracy radius)
+    const headingFieldCache = new Map();   // floorId -> GeoJSON for the debug overlay
     let headingLockEnabled = false;  // DEBUG: camera bearing follows the compass
     let lastHeadingLockPaint = -Infinity;
     // Building labels appear at/above this zoom; collision handling hides any
@@ -1758,6 +1767,7 @@
     }
     const graphStats = document.getElementById('graph-stats');
     const regionsToggle = document.getElementById('regions-toggle');
+    const headingFieldToggle = document.getElementById('heading-field-toggle');
     const particlesToggle = document.getElementById('particles-toggle');
     const headingLockToggle = document.getElementById('heading-lock-toggle');
     const calStateIcon = document.getElementById('cal-state-icon');
@@ -1991,6 +2001,11 @@
     regionsToggle.addEventListener('change', () => {
       showRegions = regionsToggle.checked;
       updateRegionOverlay();
+    });
+    // DEBUG: allowed compass directions (heading field) as short bearing lines.
+    headingFieldToggle.addEventListener('change', () => {
+      showHeadingField = headingFieldToggle.checked;
+      updateHeadingFieldOverlay();
     });
     // DEBUG: particle cloud. The production position indicator is the accuracy
     // radius; the dots are diagnostic and off by default.
@@ -2928,11 +2943,10 @@
     /**
      * The allowed-directions field at the estimate, with a geometric fallback.
      *
-     * The plan's bearing histogram is diluted at a skybridge landing or a very
-     * short bridge: the strongest bearing is correct but `confidence` sits just
-     * under the snapper gate (AS120-02's bridge landing: one candidate at ~71°,
-     * confidence 0.31). When the plan is weak or absent AND the walkable space
-     * is clearly elongated (`corridorAxis` requires >=6:1), the corridor/bridge
+     * The plan's bearing histogram can still score under the snapper gate at a
+     * skybridge landing or a very short bridge, even when its strongest bearing
+     * is correct. When the plan is weak or absent AND the walkable space is
+     * clearly elongated (`corridorAxis` requires >=6:1), the corridor/bridge
      * axis is the allowed direction. Open rooms fail the aspect test, so this
      * cannot snap there.
      */
@@ -4974,6 +4988,12 @@
         map.setLayoutProperty('pdr-particles', 'visibility',
           (!is3D && showParticles) ? 'visible' : 'none');
       }
+      for (const id of ['heading-field-coverage', 'heading-field-debug']) {
+        if (map.getLayer(id)) {
+          map.setLayoutProperty(id, 'visibility',
+            (!is3D && showHeadingField) ? 'visible' : 'none');
+        }
+      }
       for (const id of ['campus-3d-live', 'campus-3d-live-accuracy']) {
         if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', is3D ? 'visible' : 'none');
       }
@@ -5815,6 +5835,9 @@
       if (lastRoute && destinationMarker && currentEstimate) {
         window.setTimeout(() => rerouteFromEstimate(), 0);
       }
+      // The heading field is per-floor; rebuild/hide the debug overlay with the
+      // displayed floor.
+      updateHeadingFieldOverlay();
     }
 
     /**
@@ -5918,6 +5941,155 @@
           map.setLayoutProperty(f._regionLayerId, 'visibility', show ? 'visible' : 'none');
         }
       }
+    }
+
+    // --- DEBUG: heading field (allowed compass directions) ------------------
+    // Sample the plan's bearing histogram on a 2 m grid and draw each allowed
+    // direction as a short line through the sample. The field's axis comes from
+    // a structural (length/distance) histogram, so a corridor shows a strong
+    // line; confidence is the share of nearby walking directions agreeing with
+    // it. Colour: grey 0.1 (weak) -> amber 0.3 -> green 0.6 (corridor-clear).
+    // A 5 m grid missed most narrow corridors, so sample every 2 m.
+    const HEADING_FIELD_STEP_M = 2;
+    const HEADING_FIELD_LINE_M = 3;
+    const HEADING_FIELD_MIN_CONF = 0.1;
+    const HEADING_FIELD_MAX_CANDIDATES = 3;
+
+    function buildHeadingFieldData() {
+      const floorId = currentFloorId();
+      if (headingFieldCache.has(floorId)) return headingFieldCache.get(floorId);
+      // The background shows where the snapper's gate is met, so follow the
+      // snapper's own setting rather than duplicating the number here.
+      const applyConf = headingSnapper?.minConfidence ?? 0.4;
+      const plans = [];
+      for (const b of buildings) {
+        for (const f of b.floors) {
+          if (f.floorId !== floorId || !f.navGraph) continue;
+          const g = f.navGraph;
+          const field = g.headingField ?? g.ensureHeadingField?.();
+          if (field) plans.push({ g, field });
+        }
+      }
+      const features = [];
+      const seen = new Set();
+      for (const { g, field } of plans) {
+        const r = g.raster;
+        if (!r) continue;
+        const step = Math.max(1, Math.round(HEADING_FIELD_STEP_M / r.cell));
+        const halfCellM = (step * r.cell) / 2;
+        for (let j = 0; j < r.H; j += step) {
+          for (let i = 0; i < r.W; i += step) {
+            const x = r.OX + (i + 0.5) * r.cell;
+            const y = r.OY + (j + 0.5) * r.cell;
+            const ll = g.toLL([x, y]);
+            if (!g.isWalkable(ll)) continue;
+            const key = `${ll[0].toFixed(5)}|${ll[1].toFixed(5)}`;
+            if (seen.has(key)) continue;
+            seen.add(key);
+            let best = null;
+            for (const other of plans) {
+              if (!other.g.inBounds(ll, 20)) continue;
+              const q = other.field.query(ll);
+              if (q && (!best || q.confidence > best.confidence)) best = q;
+            }
+            if (!best || best.confidence < HEADING_FIELD_MIN_CONF) continue;
+            // Background cell: green where the snapper will actually use the
+            // plan (confidence >= its gate), amber where a direction exists but
+            // is too weak to snap. Cells tile the 2 m sample grid.
+            const sw = g.toLL([x - halfCellM, y - halfCellM]);
+            const se = g.toLL([x + halfCellM, y - halfCellM]);
+            const ne = g.toLL([x + halfCellM, y + halfCellM]);
+            const nw = g.toLL([x - halfCellM, y + halfCellM]);
+            features.push({
+              type: 'Feature',
+              properties: {
+                kind: 'cell',
+                applied: best.confidence >= applyConf ? 1 : 0,
+                conf: best.confidence,
+              },
+              geometry: {
+                type: 'Polygon',
+                coordinates: [[sw, se, ne, nw, sw]],
+              },
+            });
+            const mpd = metresPerDegree(ll[1]);
+            const half = HEADING_FIELD_LINE_M / 2;
+            const n = Math.min(HEADING_FIELD_MAX_CANDIDATES, best.candidates.length);
+            for (let k = 0; k < n; k++) {
+              const br = best.candidates[k];
+              features.push({
+                type: 'Feature',
+                properties: { kind: 'line', conf: best.confidence, w: best.weights[k] },
+                geometry: {
+                  type: 'LineString',
+                  coordinates: [
+                    [ll[0] - (Math.sin(br) * half) / mpd.lon,
+                     ll[1] - (Math.cos(br) * half) / mpd.lat],
+                    [ll[0] + (Math.sin(br) * half) / mpd.lon,
+                     ll[1] + (Math.cos(br) * half) / mpd.lat],
+                  ],
+                },
+              });
+            }
+          }
+        }
+      }
+      const data = { type: 'FeatureCollection', features };
+      headingFieldCache.set(floorId, data);
+      return data;
+    }
+
+    function updateHeadingFieldOverlay() {
+      if (!showHeadingField || is3D) {
+        for (const id of ['heading-field-coverage', 'heading-field-debug']) {
+          if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', 'none');
+        }
+        return;
+      }
+      if (!buildings.length) return;
+      try {
+        const data = buildHeadingFieldData();
+        const before = map.getLayer('navigation-route') ? 'navigation-route'
+          : map.getLayer('location-radius') ? 'location-radius'
+          : map.getLayer('pdr-particles') ? 'pdr-particles' : undefined;
+        if (!map.getSource('heading-field-debug')) {
+          map.addSource('heading-field-debug', { type: 'geojson', data });
+        } else {
+          map.getSource('heading-field-debug').setData(data);
+        }
+        if (!map.getLayer('heading-field-coverage')) {
+          map.addLayer({
+            id: 'heading-field-coverage',
+            type: 'fill',
+            source: 'heading-field-debug',
+            filter: ['==', ['geometry-type'], 'Polygon'],
+            paint: {
+              'fill-color': ['case',
+                ['==', ['get', 'applied'], 1], '#22c55e', '#f59e0b'],
+              'fill-opacity': ['case',
+                ['==', ['get', 'applied'], 1], 0.16, 0.07],
+            },
+          }, before);
+        }
+        if (!map.getLayer('heading-field-debug')) {
+          map.addLayer({
+            id: 'heading-field-debug',
+            type: 'line',
+            source: 'heading-field-debug',
+            filter: ['==', ['geometry-type'], 'LineString'],
+            layout: { 'line-join': 'round', 'line-cap': 'round' },
+            paint: {
+              'line-width': 2.5,
+              'line-opacity': 0.85,
+              'line-color': ['interpolate', ['linear'], ['get', 'conf'],
+                0.1, '#94a3b8', 0.3, '#f59e0b', 0.6, '#22c55e'],
+            },
+          }, before);
+        }
+        for (const id of ['heading-field-coverage', 'heading-field-debug']) {
+          map.setLayoutProperty(id, 'visibility', 'visible');
+        }
+      } catch (e) { /* style not ready; the toggle/floor change retries */ }
     }
 
     function ensureFloorLayers(f) {

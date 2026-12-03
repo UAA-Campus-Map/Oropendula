@@ -128,8 +128,16 @@ in code, docs, deployment, and import-tool settings.
   (nodes, adj, doorsM, segments)` turns every navgraph edge and every interior
   doorway into a bearing-bearing segment (built inside the navgraph worker);
   `makeHeadingField(passages, {toM})` is the spatial index + bearing histogram
-  (`query(ll)` -> candidate bearings + a `confidence`); `CompassSnapper` snaps the
-  live heading to the nearest candidate and holds it until a deliberate turn.
+  (`query(ll)` -> candidate bearings + a `confidence`). The axis comes from a
+  structural histogram weighted by `(length/distance)^2`, so a long corridor
+  passage dominates the short cross links; confidence is the unweighted mass
+  within ±20° of that axis (about 1 in a corridor, 0.5 at a T, 0.3 in a square
+  room). `CompassSnapper` snaps the live heading to the nearest candidate and
+  holds it until a deliberate turn.
+  Advanced Settings → Debug → **Show heading field (debug)** paints the selected
+  floor's bearings on a 2 m grid (top 3 candidates, confidence-coloured), with a
+  green background where the field passes the snapper gate and amber where it is
+  too weak to snap.
   See `docs/headingfield.md`.
 - `doorways.mjs` — physical doorways. `doorwaysFromShapes(shapes, toLL)` clusters
   DOOR/DOORS-layer leaves (double doors into one opening) and turns each into a

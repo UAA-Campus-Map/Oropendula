@@ -193,6 +193,16 @@ still open calibration manually from Advanced Settings.
   actually walk are coloured — walls, clearance, courtyards and outside bands
   stay transparent. Visual aid only — no labels or boundaries, off by default,
   hidden in 3D.
+- **Debug heading field:** Advanced Settings → **Compass & graph** → *Debug* →
+  **Show heading field (debug)** samples the selected floor's heading field on a
+  2 m grid and draws its top three allowed bearings as short lines through each
+  sample, coloured by confidence (grey 0.1 → amber 0.3 → green 0.6). The grid
+  background is green where the field passes the snapper's confidence gate and
+  amber where a direction exists but is too weak to use, so the corrected area
+  is visible at a glance. The field weights long near passages (the corridor
+  axis) and scores confidence by how much of the surrounding walking mass agrees
+  with it, so corridors show a strong line and open rooms stay weak; the overlay
+  and the snapper use the same per-plan fields.
 - **Debug heading lock:** Advanced Settings → **Compass & graph** → *Debug* →
   **Lock rotation to heading (debug)** keeps the camera bearing on the live
   compass heading in both 2D and 3D, with or without Follow. Follow's rAF loop

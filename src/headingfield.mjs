@@ -19,6 +19,14 @@
  *       (how concentrated the bearings are - a corridor is concentrated, an open
  *       room is not).
  *
+ *       Two histograms are kept. The *structural* one weights a passage by
+ *       (length / distance)^2, so a long passage running past the point (the
+ *       corridor itself) outweighs the short cross links of the visibility
+ *       graph; its strongest peak is the local axis. The confidence is the
+ *       share of the *unweighted* nearby passages that agree with that axis
+ *       within +-20 deg. That keeps a corridor near 1, a junction near 0.5 (two
+ *       real branches) and a square room around 0.3, where it must not snap.
+ *
  *   class CompassSnapper
  *       Stateful: snaps the live heading to the nearest candidate, HOLDS it, and
  *       releases only on a deliberate turn. Pure and testable.
@@ -131,12 +139,17 @@ export function makeHeadingField(passages, { toM, cellM = 2, radiusM = 4.5 } = {
     const r = Math.min(GH - 1, Math.max(0, Math.floor((y - minY) / cellM)));
     return r * GW + c;
   };
+  // Per-passage structural weight: w * length^2. A long passage running past
+  // the query (the corridor) then outweighs the short cross links that the
+  // visibility graph also produces. Computed once, not per query.
+  const structW = new Float32Array(n);
   // Rasterise each segment into the cells it passes through (half-cell samples)
   // so a query cell finds segments that merely cross it, not just its midpoint.
   for (let i = 0; i < n; i++) {
     const o = i * 5;
     const x1 = passages[o], y1 = passages[o + 1], x2 = passages[o + 2], y2 = passages[o + 3];
     const len = Math.hypot(x2 - x1, y2 - y1);
+    structW[i] = passages[o + 4] * len * len;
     const steps = Math.max(1, Math.ceil(len / (cellM / 2)));
     for (let s = 0; s <= steps; s++) {
       const t = s / steps;
@@ -147,7 +160,10 @@ export function makeHeadingField(passages, { toM, cellM = 2, radiusM = 4.5 } = {
 
   const B = 72;                 // bearing bins (2.5 deg)
   const binw = PI / B;
-  const acc = new Float64Array(B);
+  const DIST_EPS_M = 0.5;       // softens the 1/distance structural weight
+  const CONF_HALF = 20 * DEG;   // directions within this of the axis "agree"
+  const acc = new Float64Array(B);      // structural (length/distance weighted)
+  const raw = new Float64Array(B);      // unweighted passage mass
   const smooth = new Float64Array(B);
   const seen = new Set();
 
@@ -162,7 +178,8 @@ export function makeHeadingField(passages, { toM, cellM = 2, radiusM = 4.5 } = {
     const c0 = Math.floor((px - minX) / cellM), r0 = Math.floor((py - minY) / cellM);
     seen.clear();
     acc.fill(0);
-    let total = 0, count = 0;
+    raw.fill(0);
+    let total = 0, totalRaw = 0, count = 0;
     for (let dr = -cr; dr <= cr; dr++) {
       for (let dc = -cr; dc <= cr; dc++) {
         const c = c0 + dc, r = r0 + dr;
@@ -174,11 +191,14 @@ export function makeHeadingField(passages, { toM, cellM = 2, radiusM = 4.5 } = {
           seen.add(i);
           const o = i * 5;
           const x1 = passages[o], y1 = passages[o + 1], x2 = passages[o + 2], y2 = passages[o + 3];
-          if (distToSegment(px, py, x1, y1, x2, y2) > radiusM) continue;
-          const w = passages[o + 4];
+          const d = distToSegment(px, py, x1, y1, x2, y2);
+          if (d > radiusM) continue;
           const b = Math.min(B - 1, Math.floor(foldPi(bearingOf(x1, y1, x2, y2)) / binw));
-          acc[b] += w;
-          total += w;
+          const sw = structW[i] / ((d + DIST_EPS_M) * (d + DIST_EPS_M));
+          acc[b] += sw;
+          total += sw;
+          raw[b] += passages[o + 4];
+          totalRaw += passages[o + 4];
           count++;
         }
       }
@@ -213,12 +233,20 @@ export function makeHeadingField(passages, { toM, cellM = 2, radiusM = 4.5 } = {
       if (kept.some((k) => distPi(candidates[i], candidates[k]) < binw * 1.5)) continue;
       kept.push(i);
     }
-    const conf = maxw / total;
+    // Confidence = share of the UNWEIGHTED nearby directions that agree with
+    // the structural axis. A corridor agrees almost completely; a T junction
+    // has two exhaustive branches (about half each); a square room's fan is
+    // spread over the whole circle, so it cannot pass the snapper gate.
+    const axis = candidates[kept[0]];
+    let axisMass = 0;
+    for (let b = 0; b < B; b++) {
+      if (distPi((b + 0.5) * binw, axis) <= CONF_HALF) axisMass += raw[b];
+    }
     return {
       candidates: kept.map((i) => foldPi(candidates[i])),
       weights: kept.map((i) => weights[i]),
-      confidence: conf,
-      axis: foldPi(candidates[kept[0]]),
+      confidence: totalRaw ? axisMass / totalRaw : 0,
+      axis: foldPi(axis),
     };
   }
 
