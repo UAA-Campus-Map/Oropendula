@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 1000" width="1000" height="1000" role="img" aria-label="NAV logo: an arctic tern above the word NAV, with the A shaped around a location pin">
+  <title>NAV</title>
+  <!-- Background: light blue -->
+  <rect width="1000" height="1000" fill="#5DAEE0"/>
+
+  <!-- Arctic tern in flight (white), drawn on a 200-unit grid and scaled up -->
+  <g transform="translate(203,105) scale(3)" fill="#FFFFFF">
+    <!-- far wing, slightly see-through for depth -->
+    <path d="M70,80 C74,58 82,40 96,26 C92,46 88,64 86,86 Z" fill-opacity="0.7"/>
+    <!-- head, body and forked tail -->
+    <path d="M50,71 C56,64 68,64 74,72 C90,80 112,92 128,100 L168,116 L134,108 L160,134 L124,112 C104,112 80,104 64,94 C54,88 48,82 50,79 Z"/>
+    <!-- near wing -->
+    <path d="M76,84 C88,62 108,38 134,16 C118,44 106,70 98,92 Z"/>
+    <!-- bill -->
+    <polygon points="30,76 51,71 51,79"/>
+    <!-- eye -->
+    <circle cx="59" cy="72" r="2.4" fill="#5DAEE0"/>
+  </g>
+
+  <!-- Wordmark NAV (white), letters drawn as shapes so no font is needed -->
+  <g transform="translate(128,560) scale(0.8)" fill="#FFFFFF">
+    <!-- N -->
+    <polygon points="0,280 0,0 64,0 166,150 166,0 230,0 230,280 166,280 64,130 64,280"/>
+    <!-- A: two legs with no crossbar, and a location pin standing inside -->
+    <polygon points="270,280 420,0 480,0 630,280 554,280 450,86 346,280"/>
+    <path d="M450,280 L416.6,218 A38,38 0 1 1 483.4,218 Z"/>
+    <circle cx="450" cy="200" r="15" fill="#5DAEE0"/>
+    <!-- V -->
+    <polygon points="670,0 744,0 800,157 856,0 930,0 830,280 770,280"/>
+  </g>
+</svg>
