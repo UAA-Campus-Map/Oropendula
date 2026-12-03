@@ -1032,7 +1032,7 @@
       .tour-footer { flex-wrap: wrap; gap: 8px; padding: 12px 18px 16px; }
       .tour-page-count { width: 100%; }
       .tour-footer-actions { width: 100%; }
-      .tour-footer .cal-btn { min-width: 120px; }
+      .tour-footer .cal-btn { min-width: 0; flex: 1 1 0; }
       .tour-panel h2 { font-size: 22px; }
       .tour-copy { font-size: 15px; }
     }
@@ -1457,8 +1457,8 @@
           <div class="tour-kicker">Quick tour</div>
           <h2>UAA Campus Map</h2>
           <p class="tour-copy"><strong>UAA Campus Map</strong> helps you find
-            places on campus. Since this is your first time loading the app,
-            we'll give you a quick tour.</p>
+            places on campus.</p>
+          <p class="tour-copy"><strong>Is this your first time using the app?</strong></p>
         </section>
 
         <section class="tour-page" data-tour-page="gps" hidden>
@@ -2292,6 +2292,8 @@
     /** Modal-page Back: previous intro page, or the last spotlight from summary. */
     function backTourPage() {
       if (!tourActive) return;
+      // On Welcome the secondary button is "No, skip tutorial", not Back.
+      if (tourPage === 'welcome') { finishTour(); return; }
       if (tourPage === 'summary') { showLastSpotlight(); return; }
       const prev = prevTourIntroPageName(tourPage);
       if (prev) showTourPage(prev);
@@ -2305,10 +2307,13 @@
       const introIdx = TOUR_INTRO_PAGES.findIndex((p) => p.name === name);
       setTourStepCount(name === 'summary' ? tourTotalSteps()
         : introIdx >= 0 ? introIdx + 1 : 1);
-      tourPageNext.textContent = name === 'summary' ? 'Start navigating' : 'Next →';
-      // Back is hidden on the first intro page; the summary always has a
-      // previous spotlight step (or the last intro page) to return to.
-      tourPageBack.hidden = name === 'summary' ? false : introIdx <= 0;
+      const welcome = name === 'welcome';
+      tourPageNext.textContent = name === 'summary' ? 'Start navigating'
+        : welcome ? 'Yes, tutorial please' : 'Next →';
+      tourPageBack.textContent = welcome ? 'No, skip tutorial' : '← Back';
+      // Welcome offers Yes (Next) and No (skip). Back is hidden on the other
+      // first intro page, and always available on the summary.
+      tourPageBack.hidden = !(welcome || name === 'summary') && introIdx <= 0;
       calTourCount.hidden = true;
       tourModal.hidden = false;
       interfaceTour.hidden = true;
