@@ -135,9 +135,10 @@ in code, docs, deployment, and import-tool settings.
   room). `CompassSnapper` snaps the live heading to the nearest candidate and
   holds it until a deliberate turn.
   Advanced Settings → Debug → **Show heading field (debug)** paints the selected
-  floor's bearings on a 2 m grid (top 3 candidates, confidence-coloured), with a
-  green background where the field passes the snapper gate and amber where it is
-  too weak to snap.
+  floor's bearings on a 2 m grid (top 3 candidates, confidence-coloured), plus
+  graph nodes in passages under 1.25 m wide so narrow hallways are not missed.
+  The background is green where the field passes the snapper gate and amber
+  where it is too weak to snap.
   See `docs/headingfield.md`.
 - `doorways.mjs` — physical doorways. `doorwaysFromShapes(shapes, toLL)` clusters
   DOOR/DOORS-layer leaves (double doors into one opening) and turns each into a

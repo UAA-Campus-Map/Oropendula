@@ -117,12 +117,14 @@ Advanced Settings → **Compass & graph** → *Debug* → **Show heading field
 walkable ground, queries the best-confidence plan at each point, and draws the
 top three candidate bearings as 3 m lines through the sample. Colour runs grey
 (0.1) → amber (0.3) → green (0.6) with confidence; samples with no passage
-within 4.5 m stay blank. The **background** tiles the same 2 m grid: green
-where the field meets the snapper's `minConfidence` gate (the heading can
-actually be corrected there), amber where a field exists but is too weak to
-snap. Amber cells can still be corrected by the `corridorAxis` fallback when the
-space is clearly elongated; the overlay shows only the plan field. Session-only
-and hidden in 3D.
+within 4.5 m stay blank. A second pass adds navGraph nodes in passages whose
+walkable width is under 1.25 m (a 1.6 m hallway shrinks to a ~0.7 m strip after
+clearance), so narrow corridors are not missed by the 2 m grid. The
+**background** tiles the grid: green where the field meets the snapper's
+`minConfidence` gate (the heading can actually be corrected there), amber where
+a field exists but is too weak to snap. Amber cells can still be corrected by
+the `corridorAxis` fallback when the space is clearly elongated; the overlay
+shows only the plan field. Session-only and hidden in 3D.
 
 ## See also
 

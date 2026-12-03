@@ -227,6 +227,7 @@
     }
     #splash.hide { opacity: 0; visibility: hidden; }
     .splash-mark { font-size: 46px; line-height: 1; filter: drop-shadow(0 8px 22px rgba(0, 0, 0, 0.35)); }
+    .splash-mark svg { display: block; width: 64px; height: 64px; }
     .splash-name { font-size: 27px; font-weight: 800; letter-spacing: -0.02em; }
     .splash-sub { margin-bottom: 16px; font-size: 13px; opacity: 0.85; letter-spacing: 0.02em; }
     .spinner {
@@ -1045,9 +1046,15 @@
   <div id="map"></div>
 
   <div id="splash">
-    <div class="splash-mark">◈</div>
-    <div class="splash-name">Navigator</div>
-    <div class="splash-sub">Indoor campus navigation</div>
+    <div class="splash-mark" aria-hidden="true">
+      <svg viewBox="0 0 64 64" xmlns="http://www.w3.org/2000/svg">
+        <path fill="currentColor" fill-rule="evenodd"
+              d="M32 2 L62 32 L32 62 L2 32 Z
+                 M13 38 L28 34 L23 15 L39 30 L51 34 L60 36 L51 40 L40 40 L34 44 L25 44 L14 41 Z" />
+      </svg>
+    </div>
+    <div class="splash-name">Arctic Tern</div>
+    <div class="splash-sub">Campus Navigation</div>
     <div class="spinner" aria-hidden="true"></div>
     <div id="splash-status" class="splash-status" role="status" aria-live="polite">Starting…</div>
   </div>
@@ -5954,9 +5961,12 @@
     // a structural (length/distance) histogram, so a corridor shows a strong
     // line; confidence is the share of nearby walking directions agreeing with
     // it. Colour: grey 0.1 (weak) -> amber 0.3 -> green 0.6 (corridor-clear).
-    // A 5 m grid missed most narrow corridors, so sample every 2 m.
+    // A 5 m grid missed most corridors, so the area is sampled every 2 m; a
+    // second pass adds graph nodes in passages narrower than that pitch.
     const HEADING_FIELD_STEP_M = 2;
     const HEADING_FIELD_LINE_M = 3;
+    const HEADING_FIELD_NODE_CELL_M = 1.2;
+    const HEADING_FIELD_NARROW_M = 1.25;   // walkable width that the 2 m grid can miss
     const HEADING_FIELD_MIN_CONF = 0.1;
     const HEADING_FIELD_MAX_CANDIDATES = 3;
 
@@ -5977,66 +5987,129 @@
       }
       const features = [];
       const seen = new Set();
-      for (const { g, field } of plans) {
+
+      function queryBest(ll) {
+        let best = null;
+        for (const other of plans) {
+          if (!other.g.inBounds(ll, 20)) continue;
+          const q = other.field.query(ll);
+          if (q && (!best || q.confidence > best.confidence)) best = q;
+        }
+        return best;
+      }
+
+      function pushSample(g, x, y, ll, best, halfCellM) {
+        // Background cell: green where the snapper will actually use the plan
+        // (confidence >= its gate), amber where a direction exists but is too
+        // weak to snap.
+        const sw = g.toLL([x - halfCellM, y - halfCellM]);
+        const se = g.toLL([x + halfCellM, y - halfCellM]);
+        const ne = g.toLL([x + halfCellM, y + halfCellM]);
+        const nw = g.toLL([x - halfCellM, y + halfCellM]);
+        features.push({
+          type: 'Feature',
+          properties: {
+            kind: 'cell',
+            applied: best.confidence >= applyConf ? 1 : 0,
+            conf: best.confidence,
+          },
+          geometry: {
+            type: 'Polygon',
+            coordinates: [[sw, se, ne, nw, sw]],
+          },
+        });
+        const mpd = metresPerDegree(ll[1]);
+        const half = HEADING_FIELD_LINE_M / 2;
+        const n = Math.min(HEADING_FIELD_MAX_CANDIDATES, best.candidates.length);
+        for (let k = 0; k < n; k++) {
+          const br = best.candidates[k];
+          features.push({
+            type: 'Feature',
+            properties: { kind: 'line', conf: best.confidence, w: best.weights[k] },
+            geometry: {
+              type: 'LineString',
+              coordinates: [
+                [ll[0] - (Math.sin(br) * half) / mpd.lon,
+                 ll[1] - (Math.cos(br) * half) / mpd.lat],
+                [ll[0] + (Math.sin(br) * half) / mpd.lon,
+                 ll[1] + (Math.cos(br) * half) / mpd.lat],
+              ],
+            },
+          });
+        }
+      }
+
+      for (const { g } of plans) {
         const r = g.raster;
         if (!r) continue;
         const step = Math.max(1, Math.round(HEADING_FIELD_STEP_M / r.cell));
         const halfCellM = (step * r.cell) / 2;
+        // Coverage hash: the narrow-corridor pass below skips nodes that a
+        // 2 m grid sample already represents (within 1 m).
+        const cover = new Map();
+        const coverKey = (x, y) => `${Math.floor(x / 2)}|${Math.floor(y / 2)}`;
+        const coverAdd = (x, y) => {
+          const k = coverKey(x, y);
+          let list = cover.get(k);
+          if (!list) cover.set(k, list = []);
+          list.push([x, y]);
+        };
+        const coveredNear = (x, y) => {
+          const c = Math.floor(x / 2), rr = Math.floor(y / 2);
+          for (let dr = -1; dr <= 1; dr++) {
+            for (let dc = -1; dc <= 1; dc++) {
+              const list = cover.get(`${c + dc}|${rr + dr}`);
+              if (!list) continue;
+              for (const [px, py] of list) {
+                if ((px - x) ** 2 + (py - y) ** 2 < 1) return true;
+              }
+            }
+          }
+          return false;
+        };
         for (let j = 0; j < r.H; j += step) {
           for (let i = 0; i < r.W; i += step) {
             const x = r.OX + (i + 0.5) * r.cell;
             const y = r.OY + (j + 0.5) * r.cell;
             const ll = g.toLL([x, y]);
             if (!g.isWalkable(ll)) continue;
+            coverAdd(x, y);
             const key = `${ll[0].toFixed(5)}|${ll[1].toFixed(5)}`;
             if (seen.has(key)) continue;
             seen.add(key);
-            let best = null;
-            for (const other of plans) {
-              if (!other.g.inBounds(ll, 20)) continue;
-              const q = other.field.query(ll);
-              if (q && (!best || q.confidence > best.confidence)) best = q;
-            }
+            const best = queryBest(ll);
             if (!best || best.confidence < HEADING_FIELD_MIN_CONF) continue;
-            // Background cell: green where the snapper will actually use the
-            // plan (confidence >= its gate), amber where a direction exists but
-            // is too weak to snap. Cells tile the 2 m sample grid.
-            const sw = g.toLL([x - halfCellM, y - halfCellM]);
-            const se = g.toLL([x + halfCellM, y - halfCellM]);
-            const ne = g.toLL([x + halfCellM, y + halfCellM]);
-            const nw = g.toLL([x - halfCellM, y + halfCellM]);
-            features.push({
-              type: 'Feature',
-              properties: {
-                kind: 'cell',
-                applied: best.confidence >= applyConf ? 1 : 0,
-                conf: best.confidence,
-              },
-              geometry: {
-                type: 'Polygon',
-                coordinates: [[sw, se, ne, nw, sw]],
-              },
-            });
-            const mpd = metresPerDegree(ll[1]);
-            const half = HEADING_FIELD_LINE_M / 2;
-            const n = Math.min(HEADING_FIELD_MAX_CANDIDATES, best.candidates.length);
-            for (let k = 0; k < n; k++) {
-              const br = best.candidates[k];
-              features.push({
-                type: 'Feature',
-                properties: { kind: 'line', conf: best.confidence, w: best.weights[k] },
-                geometry: {
-                  type: 'LineString',
-                  coordinates: [
-                    [ll[0] - (Math.sin(br) * half) / mpd.lon,
-                     ll[1] - (Math.cos(br) * half) / mpd.lat],
-                    [ll[0] + (Math.sin(br) * half) / mpd.lon,
-                     ll[1] + (Math.cos(br) * half) / mpd.lat],
-                  ],
-                },
-              });
-            }
+            pushSample(g, x, y, ll, best, halfCellM);
           }
+        }
+        // Narrow corridors can be thinner than the 2 m sample pitch: after the
+        // clearance raster removes ~0.45 m on each side, a 1.6 m hallway is a
+        // 0.7 m walkable strip, and the 2 m grid can miss it entirely. Graph
+        // nodes are guaranteed to sit in free space, so add the ones in narrow
+        // passages that the grid did not already cover.
+        for (const [x, y] of g.nodes ?? []) {
+          if (coveredNear(x, y)) continue;
+          const ll = g.toLL([x, y]);
+          if (!g.isWalkable(ll)) continue;
+          const reach = (dx, dy) => {
+            let d = 0;
+            while (d < 1.5) {
+              d += r.cell;
+              if (!g.isWalkable(g.toLL([x + dx * d, y + dy * d]))) break;
+            }
+            return Math.max(0, d - r.cell);
+          };
+          const across = Math.min(
+            reach(-1, 0) + reach(1, 0),
+            reach(0, -1) + reach(0, 1));
+          if (across >= HEADING_FIELD_NARROW_M) continue;
+          coverAdd(x, y);
+          const key = `${ll[0].toFixed(5)}|${ll[1].toFixed(5)}`;
+          if (seen.has(key)) continue;
+          seen.add(key);
+          const best = queryBest(ll);
+          if (!best || best.confidence < HEADING_FIELD_MIN_CONF) continue;
+          pushSample(g, x, y, ll, best, HEADING_FIELD_NODE_CELL_M / 2);
         }
       }
       const data = { type: 'FeatureCollection', features };
