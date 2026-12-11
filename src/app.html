@@ -135,6 +135,25 @@
     }
     .fav-btn.saved { color: var(--warn); border-color: color-mix(in srgb, var(--warn) 50%, transparent); }
     .vote-link { flex: none; font-size: 13px; font-weight: 700; color: var(--accent); white-space: nowrap; }
+    /* Share: copies the room deeplink (and opens the share sheet on mobile). */
+    .share-btn {
+      flex: none;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 12px;
+      border: 1px solid var(--line);
+      border-radius: 999px;
+      background: transparent;
+      color: var(--accent);
+      font: inherit;
+      font-size: 13px;
+      font-weight: 700;
+      white-space: nowrap;
+      cursor: pointer;
+    }
+    .share-btn .share-icon { flex: none; width: 15px; height: 15px; }
+    .share-btn:disabled { opacity: 0.6; cursor: default; }
     .fav-form { display: flex; gap: 6px; flex: 1; min-width: 0; }
     .fav-form input {
       flex: 1;
@@ -1116,6 +1135,18 @@
         <button type="submit">Save</button>
       </form>
       <a id="vote-link" class="vote-link" target="_blank" rel="noopener" hidden>Vote to add</a>
+      <button id="share-btn" class="share-btn" type="button" hidden
+              title="Copy a link to this room">
+        <svg class="share-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+             stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"
+             aria-hidden="true">
+          <circle cx="18" cy="5" r="3"></circle>
+          <circle cx="6" cy="12" r="3"></circle>
+          <circle cx="18" cy="19" r="3"></circle>
+          <path d="M8.6 13.5l6.8 4M15.4 6.5l-6.8 4"></path>
+        </svg>
+        <span class="share-label">Share</span>
+      </button>
     </div>
     <div id="route-steps" class="route-steps"></div>
   </div>
@@ -1730,6 +1761,8 @@
     const favForm = document.getElementById('fav-form');
     const favNameInput = document.getElementById('fav-name');
     const voteLink = document.getElementById('vote-link');
+    const shareBtn = document.getElementById('share-btn');
+    const shareLabel = shareBtn.querySelector('.share-label');
 
     // Places of interest: places.json (the shared default, edited in
     // places.html) plus this phone's favorites, which never touch that file.
@@ -1828,6 +1861,7 @@
     searchInput.addEventListener('focus', renderSuggestions);
     searchInput.addEventListener('blur', hideSuggestions);
     favBtn.addEventListener('click', onFavButton);
+    shareBtn.addEventListener('click', onShareButton);
     favForm.addEventListener('submit', (e) => { e.preventDefault(); saveFavorite(); });
 
     // Follow is active only while engaged and not paused by a gesture.
@@ -4189,6 +4223,7 @@
       favBtn.title = fav ? 'Remove from favorites' : 'Save this place under your own name';
       favBtn.classList.toggle('saved', !!fav);
       updateVoteLink(fav);
+      updateShareButton();
     }
 
     /** The form link for the current destination, or hidden when unset. */
@@ -4198,6 +4233,107 @@
       const name = encodeURIComponent(fav?.name ?? searchDest.name);
       const place = encodeURIComponent(placeTarget(searchDest.place));
       voteLink.href = PLACE_VOTE_FORM_URL.replaceAll('{name}', name).replaceAll('{place}', place);
+    }
+
+    /**
+     * The shareable deeplink for the current destination, or null when there is
+     * nothing linkable. Only rooms have one: the boot handler parses
+     * `?code=<building><room>` (e.g. ?code=SU112, ?code=BMH114A). A place that
+     * is only an ll/floor point has no room code and no parser behind it, so we
+     * do not fabricate a link for it.
+     */
+    function shareLinkFor(place) {
+      if (!place || place.ll) return null;
+      const building = String(place.building ?? '').replace(/\s+/g, '');
+      const room = String(place.room ?? '').replace(/\s+/g, '');
+      if (!building || !room) return null;
+      const url = new URL(location.href);
+      url.hash = '';
+      // Replace the whole query, so a leftover ?code= from a previous link
+      // cannot survive.
+      url.search = `?code=${encodeURIComponent(building + room)}`;
+      return url.toString();
+    }
+
+    /** True when this destination has a room deeplink worth sharing. */
+    function canShareDest() {
+      return !!searchDest && !searchDest.place?.ll;
+    }
+
+    /** Fallback copy for browsers without the async clipboard API. */
+    function legacyCopy(text) {
+      try {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        ta.setAttribute('readonly', '');
+        ta.style.position = 'fixed';
+        ta.style.top = '-1000px';
+        document.body.appendChild(ta);
+        ta.select();
+        const ok = document.execCommand('copy');
+        document.body.removeChild(ta);
+        return ok;
+      } catch (e) { return false; }
+    }
+
+    let shareResetTimer = null;
+    /** Briefly change the button label, then restore it. */
+    function flashShareLabel(text) {
+      shareLabel.textContent = text;
+      shareBtn.disabled = true;
+      if (shareResetTimer) clearTimeout(shareResetTimer);
+      shareResetTimer = setTimeout(() => {
+        shareLabel.textContent = 'Share';
+        shareBtn.disabled = false;
+        shareResetTimer = null;
+      }, 1600);
+    }
+
+    /**
+     * Share the destination: on a touch device try the native share sheet
+     * first, since that is what users expect from a "share" button; otherwise
+     * copy the link to the clipboard. Both fall back to the legacy copy path so
+     * the button always does something useful.
+     */
+    async function onShareButton() {
+      if (!searchDest) return;
+      const link = shareLinkFor(searchDest.place);
+      if (!link) return;
+      const title = searchDest.name || 'UAA Campus Map';
+      // navigator.share needs a user gesture (we are in one) and is mobile-only
+      // in practice; canShare guards a desktop browser that advertises but
+      // rejects a URL.
+      if (navigator.share && (!navigator.canShare || navigator.canShare({ url: link }))) {
+        try {
+          await navigator.share({ title, url: link });
+          flashShareLabel('Link copied');   // same feedback as the copy path
+          return;
+        } catch (err) {
+          // AbortError means the user dismissed the sheet: don't fall through
+          // to a surprise clipboard write.
+          if (err && err.name === 'AbortError') return;
+        }
+      }
+      let ok = false;
+      try {
+        if (navigator.clipboard?.writeText) {
+          await navigator.clipboard.writeText(link);
+          ok = true;
+        }
+      } catch (e) { ok = false; }
+      if (!ok) ok = legacyCopy(link);
+      if (ok) flashShareLabel('Link copied');
+      else statusText.textContent = `Could not copy the link: ${link}`;
+    }
+
+
+    /** Show the share button only when this destination has a room deeplink. */
+    function updateShareButton() {
+      shareBtn.hidden = !canShareDest();
+      if (shareBtn.hidden) return;
+      shareLabel.textContent = 'Share';
+      shareBtn.disabled = false;
+      if (shareResetTimer) { clearTimeout(shareResetTimer); shareResetTimer = null; }
     }
 
     function onFavButton() {
