@@ -1289,9 +1289,21 @@
         <circle cx="11" cy="11" r="7"></circle>
         <path d="M21 21l-4.3-4.3"></path>
       </svg>
-      <input id="search-input" type="search" placeholder="Destination - Subway, BMH 114A"
+      <input id="search-input" type="search" placeholder="Destination"
              autocomplete="off" aria-label="Place name, or building code and room number"
              aria-controls="search-suggest" aria-expanded="false" />
+      <button id="dest-pin" class="pin-btn" type="button"
+              title="Destination / Drop Pin"
+              aria-label="Drop a pin for your destination">
+        <span class="pin-label">Drop Pin</span>
+        <span class="pin-circle" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+               stroke-linecap="round" stroke-linejoin="round">
+            <path d="M9 4h6l-1 6 3 3v2H7v-2l3-3z"/>
+            <path d="M12 15v6"/>
+          </svg>
+        </span>
+      </button>
       <button id="search-go" title="Route there">Search</button>
       <ul id="search-suggest" role="listbox" aria-label="Places" hidden></ul>
       </div>
@@ -1990,6 +2002,7 @@
     const originGo = document.getElementById('origin-go');
     const originPinBtn = document.getElementById('origin-pin');
     const originSuggestList = document.getElementById('origin-suggest');
+    const destPinBtn = document.getElementById('dest-pin');
     const favRow = document.getElementById('route-fav');
     const favBtn = document.getElementById('fav-btn');
     const favForm = document.getElementById('fav-form');
@@ -2029,6 +2042,8 @@
     let originSuggestions = [];
     let originSuggestActive = -1;
     let placingOriginPin = false;   // the next map tap drops the start pin
+    let placingDestPin = false;     // the next map tap drops the destination pin
+    let destPinPoint = null;        // {ll, floorId} when the destination is a pin
     let originMarker = null;
     let originFloor = null;   // floor the origin pin sits on (for the 3D block)
     // The last resolved destination, so an origin change can re-plan at once.
@@ -2111,6 +2126,7 @@
     searchGo.addEventListener('click', runSearch);
     originGo.addEventListener('click', submitOrigin);
     originPinBtn.addEventListener('click', toggleOriginPin);
+    destPinBtn.addEventListener('click', toggleDestPin);
     originInput.addEventListener('keydown', onOriginKey);
     originInput.addEventListener('input', () => {
       renderOriginSuggestions();
@@ -2120,7 +2136,11 @@
     originInput.addEventListener('focus', renderOriginSuggestions);
     originInput.addEventListener('blur', hideOriginSuggestions);
     searchInput.addEventListener('keydown', onSearchKey);
-    searchInput.addEventListener('input', renderSuggestions);
+    searchInput.addEventListener('input', () => {
+      // Editing the text means the destination is no longer the dropped pin.
+      destPinPoint = null;
+      renderSuggestions();
+    });
     searchInput.addEventListener('focus', renderSuggestions);
     searchInput.addEventListener('blur', hideSuggestions);
     favBtn.addEventListener('click', onFavButton);
@@ -4535,13 +4555,61 @@
     /** "drop a pin": the next map tap becomes the start point. */
     function toggleOriginPin() {
       if (!campusRouter) { statusText.textContent = 'Buildings still loading'; return; }
-      placingAnchor = false;                 // the two tap modes are exclusive
+      placingAnchor = false;                 // the tap modes are exclusive
+      placingDestPin = false;
+      destPinBtn.classList.remove('active');
       anchorBtn.classList.remove('active');
       placingOriginPin = !placingOriginPin;
       originPinBtn.classList.toggle('active', placingOriginPin);
       setStatus(placingOriginPin
         ? 'Tap the map to drop the origin pin'
         : 'Origin pin cancelled');
+    }
+
+    /** "Drop Pin" on the destination bar: the next map tap becomes B. */
+    function toggleDestPin() {
+      if (!campusRouter) { statusText.textContent = 'Buildings still loading'; return; }
+      placingAnchor = false;                 // the tap modes are exclusive
+      placingOriginPin = false;
+      anchorBtn.classList.remove('active');
+      originPinBtn.classList.remove('active');
+      placingDestPin = !placingDestPin;
+      destPinBtn.classList.toggle('active', placingDestPin);
+      setStatus(placingDestPin
+        ? 'Tap the map to drop the destination pin'
+        : 'Destination pin cancelled');
+    }
+
+    /**
+     * Make a map point the destination (no room behind it). The bar shows
+     * "Dropped pin", the pin is drawn like a searched destination, and the
+     * route - when an origin exists - runs from A to this point.
+     */
+    function setDestinationPin(point) {
+      destPinPoint = point;
+      const name = point.name ?? 'Dropped pin';
+      searchInput.value = name;
+      searchDest = { name, place: { ll: point.ll, floor: point.floorId } };
+      lastDestHit = { ll: point.ll, floorId: point.floorId };
+      destinationFloor = point.floorId;
+      destinationRevealed = true;
+      if (destinationMarker) destinationMarker.setLngLat(point.ll);
+      else destinationMarker = new maplibregl.Marker().setLngLat(point.ll).addTo(map);
+      const route = originPoint
+        ? planRoute([originPoint.ll[0], originPoint.ll[1]], point.ll,
+            { startFloor: originPoint.floorId, endFloor: point.floorId })
+        : null;
+      showRoute(route);
+      if (route) {
+        map.fitBounds(routeBounds(route), {
+          padding: { top: 130, bottom: 180, left: 60, right: 60 }, duration: 800,
+        });
+      } else {
+        // No origin yet: pin + card only, exactly like a searched destination.
+        showDestinationCard({ ll: point.ll }, searchDest);
+      }
+      map.flyTo({ center: point.ll, zoom: Math.max(map.getZoom(), 18), duration: 700 });
+      searchInput.blur();
     }
 
     function submitOrigin() {
@@ -5037,12 +5105,17 @@
 
     // Map click handler: the only map-tap action is placing "I'm Here".
     map.on('click', (e) => {
-      if (placingOriginPin) {
+      if (placingOriginPin || placingDestPin) {
+        const toDest = placingDestPin;
         placingOriginPin = false;
+        placingDestPin = false;
         originPinBtn.classList.remove('active');
+        destPinBtn.classList.remove('active');
         const ll = [e.lngLat.lng, e.lngLat.lat];
         const hit = campusRouter?.buildingAt(ll, floorOfView());
-        setOrigin({ ll, floorId: hit?.floor?.floorId ?? floorOfView(), name: 'Dropped pin' });
+        const floorId = hit?.floor?.floorId ?? floorOfView();
+        if (toDest) setDestinationPin({ ll, floorId, name: 'Dropped pin' });
+        else setOrigin({ ll, floorId, name: 'Dropped pin' });
         return;
       }
       if (!placingAnchor) return;
