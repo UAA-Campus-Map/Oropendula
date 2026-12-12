@@ -75,7 +75,7 @@
     #route-card {
       position: absolute;
       z-index: 22;
-      top: calc(200px + var(--safe-t));
+      top: calc(188px + var(--safe-t));
       left: 50%;
       transform: translateX(-50%);
       width: min(94vw, 460px);
@@ -92,9 +92,9 @@
     .route-head {
       display: flex;
       align-items: center;
-      gap: 12px;
+      gap: 10px;
       width: 100%;
-      padding: 12px 14px;
+      padding: 10px 12px;
       border: 0;
       background: transparent;
       color: inherit;
@@ -104,11 +104,11 @@
     }
     .route-icon {
       flex: none;
-      width: 40px;
-      height: 40px;
+      width: 34px;
+      height: 34px;
       display: grid;
       place-items: center;
-      border-radius: 13px;
+      border-radius: 11px;
       color: #fff;
       background: var(--accent);
     }
@@ -116,8 +116,30 @@
     .route-title { display: block; font-size: 15px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .route-meta { display: block; margin-top: 2px; font-size: 13px; font-weight: 600; color: var(--muted); font-variant-numeric: tabular-nums; }
     .route-chevron { flex: none; width: 20px; height: 20px; color: var(--muted); transition: transform 0.25s ease; }
-    /* Favorite row: lines up with the title (14px pad + 40px icon + 12px gap). */
-    .route-fav { display: flex; align-items: center; gap: 8px; padding: 0 14px 12px 66px; }
+    /* Destination actions: compact tiles in the header row, so the card keeps
+       a single-line height instead of an extra button row underneath. */
+    .route-actions { flex: none; display: flex; align-items: center; gap: 6px; }
+    .route-fav {
+      display: contents;
+    }
+    .route-fav .vote-link,
+    .route-fav .share-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 7px 11px;
+      border: 1px solid var(--line);
+      border-radius: 11px;
+      background: color-mix(in srgb, var(--ink) 4%, transparent);
+      font-size: 12px;
+      font-weight: 700;
+      line-height: 1;
+      white-space: nowrap;
+    }
+    .route-fav .vote-link { color: var(--accent); }
+    .route-fav .share-btn { color: var(--accent); }
+    .route-fav .share-btn .share-icon { width: 14px; height: 14px; }
+    .route-fav[data-empty] { display: none; }
     .fav-btn {
       max-width: 100%;
       padding: 6px 12px;
@@ -331,7 +353,7 @@
       color: var(--ink);
       font-size: 16px;
       font-weight: 500;
-      padding: 12px 0;
+      padding: 10px 0;
     }
     #search-input::placeholder, #origin-input::placeholder { color: var(--muted); font-weight: 400; }
     #origin-input {
@@ -343,13 +365,13 @@
       color: var(--ink);
       font-size: 16px;
       font-weight: 500;
-      padding: 12px 0;
+      padding: 10px 0;
     }
     #search-go, #origin-go {
       flex: none;
       border: 0;
       border-radius: 14px;
-      padding: 12px 20px;
+      padding: 10px 20px;
       font-size: 15px;
       font-weight: 700;
       color: var(--accent-ink);
@@ -359,48 +381,46 @@
     }
     #search-go:active, #origin-go:active { transform: scale(0.95); filter: brightness(1.05); }
 
-    /* "Drop Pin": a round pushpin plus a small caption, sitting between the
-       origin input and its Search button. */
+    /* "Drop Pin": an outlined pill with a round pushpin - unmistakably a
+       button, but lighter than the filled Search button beside it. */
     .pin-btn {
       flex: none;
-      display: flex;
-      flex-direction: column;
+      display: inline-flex;
       align-items: center;
-      gap: 1px;
-      padding: 0;
-      border: 0;
-      background: transparent;
-      color: var(--muted);
+      gap: 6px;
+      padding: 3px 10px 3px 8px;
+      border: 1.5px solid color-mix(in srgb, var(--accent) 38%, transparent);
+      border-radius: 999px;
+      background: color-mix(in srgb, var(--accent) 7%, transparent);
+      color: var(--accent);
+      font-size: 12px;
+      font-weight: 700;
+      white-space: nowrap;
       cursor: pointer;
+      transition: background 0.2s, border-color 0.2s, color 0.2s;
     }
     .pin-circle {
       display: grid;
       place-items: center;
-      width: 38px;
-      height: 38px;
+      width: 22px;
+      height: 22px;
       border-radius: 50%;
-      border: 1.5px solid color-mix(in srgb, var(--ink) 22%, transparent);
-      transition: background 0.2s, border-color 0.2s, color 0.2s;
+      background: color-mix(in srgb, var(--accent) 14%, transparent);
+      transition: background 0.2s;
     }
-    .pin-circle svg { width: 22px; height: 22px; }
-    .pin-label {
-      font-size: 10px;
-      font-weight: 700;
-      letter-spacing: 0.02em;
-      white-space: nowrap;
-      color: var(--muted);
+    .pin-circle svg { width: 14px; height: 14px; }
+    .pin-btn:hover {
+      border-color: var(--accent);
+      background: color-mix(in srgb, var(--accent) 14%, transparent);
     }
-    .pin-btn:hover .pin-circle {
-      border-color: var(--ink);
-      color: var(--ink);
-      background: color-mix(in srgb, var(--ink) 6%, transparent);
-    }
-    .pin-btn.active .pin-circle {
+    .pin-btn.active {
       border-color: transparent;
       color: var(--accent-ink);
       background: var(--accent);
     }
-    .pin-btn.active .pin-label { color: var(--accent); }
+    .pin-btn.active .pin-circle {
+      background: rgba(255, 255, 255, 0.22);
+    }
     .pin-btn:focus-visible {
       outline: 3px solid color-mix(in srgb, var(--accent) 45%, transparent);
       outline-offset: 2px;
@@ -443,13 +463,18 @@
     /* Blank first row: the floor/status buttons sit in the gap between the
        search bar and the dropdown and paint over the list, hiding its first
        result. This consumes exactly that space (height is measured in JS). */
-    .suggest-spacer {
+    #search-suggest > li, #origin-suggest > li { list-style: none; }
+    .suggest-request {
       display: block;
-      margin: 0;
-      padding: 0;
-      list-style: none;
-      pointer-events: none;
+      margin-top: 4px;
+      padding: 10px 12px 8px;
+      border-top: 1px solid var(--line);
+      color: var(--accent);
+      font-size: 13px;
+      font-weight: 700;
+      text-decoration: none;
     }
+    .suggest-request:hover { text-decoration: underline; }
     .suggest-star { flex: none; width: 18px; text-align: center; color: var(--warn); }
     .suggest-body { flex: 1; min-width: 0; }
     .suggest-name { display: block; font-size: 15px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -604,18 +629,16 @@
     }
     #bottom-bar > * { pointer-events: auto; }
 
+    /* Settings cog on the Advanced Settings button (the calibration-state
+       badge is a live-positioning concept, hidden in this build). */
     .cal-state-icon {
       display: grid;
       place-items: center;
-      width: 26px;
-      height: 26px;
-      border-radius: 50%;
-      background: color-mix(in srgb, var(--warn) 18%, transparent);
-      color: var(--warn);
-      font-size: 14px;
-      font-weight: 800;
+      width: 24px;
+      height: 24px;
+      color: var(--ink);
     }
-    .cal-state-icon.calibrated { background: color-mix(in srgb, var(--ok) 18%, transparent); color: var(--ok); }
+    .cal-state-icon svg { width: 22px; height: 22px; }
 
     /* ---- calibration modal ---------------------------------------------- */
     #cal-modal, #room-pin-modal, #block-door-modal {
@@ -1150,8 +1173,9 @@
              autocomplete="off" aria-label="Origin place name, building code, or room number"
              aria-controls="origin-suggest" aria-expanded="false" />
       <button id="origin-pin" class="pin-btn" type="button"
-              title="Drop a pin for your starting point"
-              aria-label="Start Location / Drop Pin">
+              title="Start Location / Drop Pin"
+              aria-label="Drop a pin for your starting point">
+        <span class="pin-label">Drop Pin</span>
         <span class="pin-circle" aria-hidden="true">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
                stroke-linecap="round" stroke-linejoin="round">
@@ -1159,7 +1183,6 @@
             <path d="M12 15v6"/>
           </svg>
         </span>
-        <span class="pin-label">Drop Pin</span>
       </button>
       <button id="origin-go" title="Route from here">Search</button>
       <ul id="origin-suggest" role="listbox" aria-label="Origins" hidden></ul>
@@ -1203,22 +1226,22 @@
       </span>
       <span class="route-body">
         <span id="route-title" class="route-title">Route</span>
-        <span id="route-meta" class="route-meta"></span>
       </span>
+      <span id="route-actions" class="route-actions"></span>
       <svg class="route-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor"
            stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
         <path d="M6 9l6 6 6-6"/>
       </svg>
     </button>
-    <!-- Save the destination under the student's own name (search routes only). -->
+    <!-- Destination actions live in the header row so the card stays short. -->
     <div id="route-fav" class="route-fav" hidden>
-      <button id="fav-btn" class="fav-btn" type="button">☆ Save</button>
+      <button id="fav-btn" class="fav-btn" type="button" hidden>☆ Save</button>
       <form id="fav-form" class="fav-form" hidden>
         <input id="fav-name" maxlength="60" autocomplete="off"
                placeholder="What do you call it?" aria-label="Name for this place" />
         <button type="submit">Save</button>
       </form>
-      <a id="vote-link" class="vote-link" target="_blank" rel="noopener" hidden>Vote to add</a>
+      <a id="vote-link" class="vote-link" target="_blank" rel="noopener" hidden>Request an Addition</a>
       <button id="share-btn" class="share-btn" type="button" hidden
               title="Copy a link to this room">
         <svg class="share-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor"
@@ -1276,7 +1299,11 @@
     </button>
     <button id="menu-btn" class="control-btn icon-btn" title="Advanced Settings"
             aria-label="Advanced Settings">
-      <span id="cal-state-icon" class="cal-state-icon" aria-label="Not calibrated">!</span>
+      <span id="cal-state-icon" class="cal-state-icon" aria-label="Settings">
+        <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+          <path d="M19.14 12.94c.04-.3.06-.61.06-.94 0-.32-.02-.64-.07-.94l2.03-1.58a.49.49 0 0 0 .12-.61l-1.92-3.32a.49.49 0 0 0-.59-.22l-2.39.96c-.5-.38-1.03-.7-1.62-.94l-.36-2.54a.48.48 0 0 0-.48-.41h-3.84c-.24 0-.43.17-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96a.49.49 0 0 0-.59.22L2.74 8.87c-.12.21-.08.47.12.61l2.03 1.58c-.05.3-.09.63-.09.94s.02.64.07.94l-2.03 1.58a.49.49 0 0 0-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32a.49.49 0 0 0-.12-.61l-2.01-1.58zM12 15.6a3.6 3.6 0 1 1 0-7.2 3.6 3.6 0 0 1 0 7.2z"/>
+        </svg>
+      </span>
     </button>
   </div>
 
@@ -1735,10 +1762,15 @@
     import { ParticleFilter, corridorAxis } from './locate.mjs';
     import { CompassSnapper } from './headingfield.mjs';
     import { PositionArbiter } from './arbiter.mjs';
-    import { splitRoomQuery, findRoom, findRoomExact, doorwayFor, normName, placeTarget,
-             buildPlaceIndex, searchPlaces, resolvePlace } from './places.mjs';
+    import { splitRoomQuery, findRoom, findRoomExact, doorwayFor, normName, nameTokens,
+             placeTarget, buildPlaceIndex, searchPlaces, resolvePlace } from './places.mjs';
     import { resolveRoomPin } from './roompin.mjs';
     import { watershed, REGION_COLORS, BACKGROUND_COLOR } from './watershed.mjs';
+// Suggestions stay out of the way until there is something to match: two
+    // characters (ignoring spaces/punctuation) is the minimum for a search.
+    const SUGGEST_MIN_CHARS = 2;
+    const suggestQueryReady = (q) =>
+      normName(q).replace(/\s/g, "").length >= SUGGEST_MIN_CHARS;
     maplibregl.setWorkerUrl('/maplibre-gl-worker.mjs');
     
     // Protocol registration
@@ -1863,6 +1895,12 @@
     const voteLink = document.getElementById('vote-link');
     const shareBtn = document.getElementById('share-btn');
     const shareLabel = shareBtn.querySelector('.share-label');
+    // Minimal nav: the walk-time estimate and the star "Save" control are gone,
+    // and Vote/Share sit in the route header so the card is only one line tall.
+    // (Moved in the DOM so every existing handler keeps working untouched.)
+    document.getElementById('route-actions').append(
+      document.getElementById('share-btn'),
+    );
 
     // Places of interest: places.json (the shared default, edited in
     // places.html) plus this phone's favorites, which never touch that file.
@@ -1890,6 +1928,7 @@
     let originSuggestActive = -1;
     let placingOriginPin = false;   // the next map tap drops the start pin
     let originMarker = null;
+    let originFloor = null;   // floor the origin pin sits on (for the 3D block)
     // The last resolved destination, so an origin change can re-plan at once.
     let lastDestHit = null;
     // Shared room deeplink: ?code=<building-code><room-number> (SU112,
@@ -1946,7 +1985,9 @@
     const calScreens = [...calModal.querySelectorAll('.cal-screen')];
 
     // Event listeners
-    menuBtn.addEventListener('click', () => { openCalModal(); });
+    // The cog is "Advanced Settings": open that screen directly rather than
+    // the (now empty of choices) calibration method picker.
+    menuBtn.addEventListener('click', () => { openCalModal(); showCalScreen('advanced'); });
     document.getElementById('cal-close').addEventListener('click', closeCalModal);
     document.getElementById('cal-done-close').addEventListener('click', closeCalModal);
     calModal.querySelector('.modal-backdrop').addEventListener('click', closeCalModal);
@@ -3186,9 +3227,10 @@
     // --- GPS auto-calibration state, indicator and panel --------------------
     /** The amber/green dot inside the "Calibrate walking model" button. */
     function setCalStateIcon(calibrated) {
-      calStateIcon.textContent = calibrated ? '\u2713' : '!';
+      // Minimal nav: the button is a plain settings cog - never the old
+      // "!"/green-check calibration badge.
       calStateIcon.classList.toggle('calibrated', calibrated);
-      calStateIcon.setAttribute('aria-label', calibrated ? 'Calibrated' : 'Not calibrated');
+      calStateIcon.setAttribute('aria-label', 'Settings');
     }
 
     /** Human phrases for the calibrator's reject reasons (live panel). */
@@ -3697,6 +3739,16 @@
             geometry: { type: 'Polygon', coordinates: [squareRing([lng, lat], 0.5)] },
           });
         }
+        // Origin pin: the same treatment in green, so it reads as the route's
+        // start in 3D instead of a flat marker floating on the basemap.
+        if (originMarker && originPoint) {
+          const {lng, lat} = originMarker.getLngLat();
+          const base = (originFloor ? floorBase(originFloor) : 0) + 0.1;
+          features.push({
+            type: 'Feature', properties: { color: '#16a34a', base, top: base + 1.6 },
+            geometry: { type: 'Polygon', coordinates: [squareRing([lng, lat], 0.5)] },
+          });
+        }
         const data = { type: 'FeatureCollection', features };
         if (!map.getSource('campus-3d-route')) {
           map.addSource('campus-3d-route', { type: 'geojson', data });
@@ -3795,6 +3847,15 @@
           : destinationFloor === sel;
         destinationMarker.getElement().style.display = (is3D || !(onView || destinationRevealed)) ? 'none' : '';
       }
+      applyOriginVisibility();
+    }
+
+    /** The origin pin is a 3D block in 3D; in 2D it is the DOM pin on its floor. */
+    function applyOriginVisibility() {
+      if (!originMarker) return;
+      const sel = currentFloorId();
+      const onView = originFloor === null ? floorLevelOf(sel) === 1 : originFloor === sel;
+      originMarker.getElement().style.display = (is3D || !onView) ? 'none' : '';
     }
 
     /** Human label for a building id (short code + full name when known). */
@@ -3945,7 +4006,6 @@
       lastReroute = null;   // a freshly set route re-anchors the live re-route
       const routeCard = document.getElementById('route-card');
       const routeTitle = document.getElementById('route-title');
-      const routeMeta = document.getElementById('route-meta');
       const routeSteps = document.getElementById('route-steps');
       if (!route) {
         if (routeCard) routeCard.hidden = true;
@@ -3964,12 +4024,30 @@
         if (routeTitle) routeTitle.textContent = query
           ? (fromName ? `From ${fromName} to ${query}` : `To ${query}`)
           : route.summary;
-        if (routeMeta) routeMeta.textContent =
-          `${distanceText(route.totalMeters)} · ${time} walk`;
         if (routeSteps) routeSteps.replaceChildren(...routePreviewSteps(route).map(routeStepEl));
         updateFavUI();
         routeCard.hidden = false;
       }
+    }
+
+    /**
+     * Show the route card for a pinned destination with no route: the header
+     * names the place (so Share and the rest of the destination UI appear) and
+     * the steps stay empty. Any previously drawn route is cleared.
+     */
+    function showDestinationCard(room, dest) {
+      lastRoute = null;
+      renderRoute();                     // clears the drawn route/pins
+      searchInput.value = searchInput.value || dest?.name || '';
+      const routeCard = document.getElementById('route-card');
+      const routeTitle = document.getElementById('route-title');
+      const routeSteps = document.getElementById('route-steps');
+      if (routeTitle) routeTitle.textContent = `To ${dest?.name ?? 'destination'}`;
+      if (routeSteps) routeSteps.replaceChildren();
+      updateFavUI();
+      if (routeCard) routeCard.hidden = false;
+      map.flyTo({ center: room.ll, zoom: Math.max(map.getZoom(), 18), duration: 700 });
+      setStatus(`Destination: ${dest?.name ?? ''} — set a Start Location to route`, 6000);
     }
 
     // --- block the next door/staircase and re-plan -------------------------
@@ -4119,10 +4197,14 @@
     function runSearch() {
       const q = searchInput.value.trim();
       if (!campusRouter) { statusText.textContent = 'Buildings still loading'; return; }
+      // Either Search button commits BOTH bars: a changed origin must not be
+      // lost just because the user pressed the destination Search.
+      applyTypedOrigin();
       if (!q) { statusText.textContent = 'Type a place or a building and room, e.g. BMH 114A'; return; }
       hideSuggestions();
+      hideOriginSuggestions();
       // Highlighted with the arrow keys: take that one.
-      if (suggestActive >= 0 && suggestions[suggestActive]) return goToPlace(suggestions[suggestActive]);
+      if (suggestActive >= 0 && suggestions[suggestActive]) return chooseSuggestion(suggestions[suggestActive]);
       const best = searchPlaces(placeIndex, q, 1)[0];
       // A place name typed in full wins over room parsing.
       if (best && best.score === 0) return goToPlace(best);
@@ -4130,6 +4212,18 @@
       const code = split ? (split.building.sourceId ?? split.building.id) : null;
       const room = split?.roomText ? findRoom(split.building, split.roomText) : null;
       if (room) return routeTo(room, {name: q, place: {building: code, room: room.text}});
+      // Autocomplete form: a bare building code, or a code plus a room prefix
+      // ("SU 21" -> SU 212), routes to that building/room.
+      const sug = searchRoomsAndBuildings(q, 1)[0];
+      if (sug) {
+        const hit = resolveRoomSuggestion(sug);
+        if (hit) {
+          return routeTo(hit, sug.kind === 'building'
+            ? { name: sug.name, place: { building: sug.building, room: '' } }
+            : { name: `${sug.building} ${sug.room}`,
+                place: { building: sug.building, room: sug.room } });
+        }
+      }
       // Partial place names ("robotics") come after room numbers.
       if (best) return goToPlace(best);
       if (!split) {
@@ -4140,6 +4234,83 @@
       statusText.textContent = split.roomText
         ? `No room "${split.roomText}" in ${code}`
         : 'Include a room number, e.g. BMH 114A';
+    }
+
+    /**
+     * Rooms and buildings as autocomplete entries, so the dropdown behaves like
+     * a real completer: "SU 21" lists SU 212, and "SU" lists the building
+     * itself. Rooms are the floor's roomLabels - the same array the map's
+     * room-number layer and findRoom use - so a suggestion always resolves.
+     */
+    function searchRoomsAndBuildings(q, limit) {
+      const qTokens = nameTokens(q);
+      if (!qTokens.length) return [];
+      const qFlat = qTokens.join('');
+      const out = [];
+      const codeOf = (b) => String(b.sourceId ?? b.id).toUpperCase();
+      for (const b of buildings) {
+        const code = codeOf(b);
+        const codeN = normName(code);
+        const name = String(b.sourceName ?? '').trim();
+        const nameN = normName(name);
+        // Special case: a building code is answered by its name.
+        if (codeN.startsWith(qFlat)) {
+          out.push({ kind: 'building', score: codeN === qFlat ? 0 : 1,
+            name: name ? `${code} — ${name}` : code, sub: 'Building',
+            building: code, floorId: b.groundFloor });
+        } else if (nameN.startsWith(qTokens.join(' '))) {
+          out.push({ kind: 'building', score: 2,
+            name: `${code} — ${name}`, sub: 'Building',
+            building: code, floorId: b.groundFloor });
+        }
+        // "SU 21" -> rooms starting "21" in SU; "ESH 100" -> ESH 100L1.
+        const rest = qTokens[0] === codeN ? qTokens.slice(1) : null;
+        const want = rest ? rest.join('') : null;
+        if (!want) continue;
+        for (const f of b.floors) {
+          for (const label of f.roomLabels ?? []) {
+            const text = String(label.properties.text ?? '').trim();
+            const flat = normName(text).replace(/ /g, '');
+            if (!flat || !flat.startsWith(want)) continue;
+            out.push({ kind: 'room', score: flat === want ? 0 : 1,
+              name: text, sub: `${code} · ${floorLabelOf(f.floorId)}`,
+              building: code, room: text, floorId: f.floorId });
+          }
+        }
+      }
+      out.sort((a, b) => a.score - b.score || a.name.length - b.name.length);
+      const seen = new Set();
+      const uniq = [];
+      for (const e of out) {
+        const key = `${e.kind}|${e.building}|${e.room ?? ''}`;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        uniq.push(e);
+        if (uniq.length >= limit) break;
+      }
+      return uniq;
+    }
+
+    /** Resolve a dropdown entry of any kind to a routable hit. */
+    function resolveSuggestion(entry) {
+      return entry.kind === 'place'
+        ? resolvePlace(buildings, entry.place)
+        : resolveRoomSuggestion(entry);
+    }
+
+    /** Resolve a room/building suggestion to a routable hit. */
+    function resolveRoomSuggestion(entry) {
+      const b = buildings.find((x) => String(x.sourceId ?? x.id).toUpperCase() === entry.building);
+      if (!b) return null;
+      if (entry.kind === 'building') {
+        const f = b.floors.find((x) => x.floorId === entry.floorId) ?? b.floors[0];
+        const exit = f?.exits?.[0]?.ll;
+        return exit ? { ll: exit, floorId: f.floorId, name: entry.name } : null;
+      }
+      const room = findRoom(b, entry.room);
+      return room
+        ? { ll: room.ll, floorId: room.floorId, name: `${entry.building} ${room.text}` }
+        : null;
     }
 
     /** Route to a places.json / favorite entry. */
@@ -4177,6 +4348,12 @@
         const hit = resolvePlace(buildings, best.place);
         if (hit) return { ll: hit.ll, floorId: hit.floorId, name: best.name };
       }
+      // Building codes and room prefixes work here too ("SU 21", "SU").
+      const sug = searchRoomsAndBuildings(q, 1)[0];
+      if (sug) {
+        const hit = resolveRoomSuggestion(sug);
+        if (hit) return hit;
+      }
       return null;
     }
 
@@ -4188,14 +4365,61 @@
     function setOrigin(origin, { reroute = true, quiet = false } = {}) {
       originPoint = origin;
       if (originMarker) { originMarker.remove(); originMarker = null; }
+      originFloor = origin ? origin.floorId : null;
       if (origin) {
         originMarker = new maplibregl.Marker({ color: '#16a34a' })
           .setLngLat(origin.ll).addTo(map);
         originInput.value = origin.name;
       }
+      applyOriginVisibility();
+      renderRoute();   // repaint so the route's 3D layer picks up the pin
       originInput.setAttribute('aria-expanded', 'false');
       if (!quiet) setStatus(origin ? `Origin: ${origin.name}` : 'Origin cleared');
       if (reroute && lastDestHit) routeTo(lastDestHit, searchDest);
+    }
+
+    /**
+     * Resolve whatever is typed in the origin box. Used by BOTH search buttons
+     * so the two bars always agree; returns false (without a message) when the
+     * text does not resolve, leaving the previous origin in place.
+     */
+    function applyTypedOrigin() {
+      const q = originInput.value.trim();
+      if (!q) return false;
+      if (originPoint && originPoint.name === q) return true;   // already set
+      if (originSuggestActive >= 0 && originSuggestions[originSuggestActive]) {
+        const entry = originSuggestions[originSuggestActive];
+        const hit = resolveSuggestion(entry);
+        if (hit) {
+          setOrigin({ ll: hit.ll, floorId: hit.floorId, name: entry.name }, { reroute: false });
+          return true;
+        }
+      }
+      const resolved = resolveQuery(q);
+      if (!resolved) return false;
+      setOrigin(resolved, { reroute: false });
+      return true;
+    }
+
+    /**
+     * Resolve the typed destination the same way runSearch does, without
+     * drawing anything; used when the ORIGIN Search is the one pressed.
+     */
+    function applyTypedDestination() {
+      const q = searchInput.value.trim();
+      if (!q || !buildings.length) return null;
+      const best = searchPlaces(placeIndex, q, 1)[0];
+      if (best && best.score === 0) {
+        const hit = resolvePlace(buildings, best.place);
+        if (hit) return { room: hit, dest: { name: best.name, place: best.place } };
+      }
+      const split = splitRoomQuery(buildings, q);
+      const room = split?.roomText ? findRoom(split.building, split.roomText) : null;
+      if (room) {
+        const code = split.building.sourceId ?? split.building.id;
+        return { room, dest: { name: q, place: { building: code, room: room.text } } };
+      }
+      return null;
     }
 
     /** "drop a pin": the next map tap becomes the start point. */
@@ -4215,23 +4439,43 @@
       if (!campusRouter) { statusText.textContent = 'Buildings still loading'; return; }
       if (!q) { statusText.textContent = 'Type an origin, or drop a pin on the map'; return; }
       hideOriginSuggestions();
+      let resolved = null;
       if (originSuggestActive >= 0 && originSuggestions[originSuggestActive]) {
         const entry = originSuggestions[originSuggestActive];
-        const hit = resolvePlace(buildings, entry.place);
-        if (hit) { setOrigin({ ll: hit.ll, floorId: hit.floorId, name: entry.name }); return; }
+        const hit = resolveSuggestion(entry);
+        if (hit) resolved = { ll: hit.ll, floorId: hit.floorId, name: entry.name };
       }
-      const resolved = resolveQuery(q);
+      resolved ??= resolveQuery(q);
       if (!resolved) {
         statusText.textContent = `No place or room matches "${q}"`;
         return;
       }
-      setOrigin(resolved);
+      // The destination bar is committed as well, so both agree. A typed
+      // destination is routed from this new origin; otherwise the current
+      // route is re-planned from it.
+      const typed = applyTypedDestination();
+      setOrigin(resolved, { reroute: false });
+      if (typed) routeTo(typed.room, typed.dest);
+      else if (lastDestHit) routeTo(lastDestHit, searchDest);
     }
 
     function renderOriginSuggestions() {
       if (!campusRouter) return;
       const q = originInput.value.trim();
-      originSuggestions = q ? searchPlaces(placeIndex, q, 6) : [];
+      if (!suggestQueryReady(q)) {
+        originSuggestions = [];
+        originSuggestActive = -1;
+        originSuggestList.replaceChildren();
+        originSuggestList.hidden = true;
+        originInput.setAttribute('aria-expanded', 'false');
+        return;
+      }
+      const placeHits = searchPlaces(placeIndex, q, 8);
+      const roomHits = searchRoomsAndBuildings(q, 8);
+      originSuggestions = [...placeHits, ...roomHits]
+        .sort((a, b) => (a.score ?? 9) - (b.score ?? 9))
+        .slice(0, 8)
+        .map((e) => (e.kind ? e : { ...e, kind: 'place' }));
       originSuggestActive = -1;
       originSuggestList.replaceChildren(...originSuggestions.map((entry, i) => {
         const li = document.createElement('li');
@@ -4250,14 +4494,14 @@
         name.textContent = entry.name;
         const sub = document.createElement('span');
         sub.className = 'suggest-sub';
-        sub.textContent = placeSubtitle(entry.place);
+        sub.textContent = entry.kind === 'place' ? placeSubtitle(entry.place) : entry.sub;
         body.append(name, sub);
         btn.append(star, body);
         // Keep focus in the input so its blur does not hide the list mid-tap.
         btn.addEventListener('pointerdown', (e) => e.preventDefault());
         btn.addEventListener('click', () => {
           hideOriginSuggestions();
-          const hit = resolvePlace(buildings, entry.place);
+          const hit = resolveSuggestion(entry);
           if (hit) setOrigin({ ll: hit.ll, floorId: hit.floorId, name: entry.name });
         });
         li.append(btn);
@@ -4292,36 +4536,40 @@
     /** Route to a resolved room or point ({ll, floorId}) and make it the destination. */
     function routeTo(room, dest) {
       lastDestHit = room;
-      // Start from the origin bar (typed place/room or a dropped pin); without
-      // one, fall back to a live estimate ("My Location") and then the map
-      // centre.
-      const startLL = originPoint
-        ? [originPoint.ll[0], originPoint.ll[1]]
-        : currentEstimate
-          ? [currentEstimate.lon, currentEstimate.lat]
-          : [map.getCenter().lng, map.getCenter().lat];
-      const startFloor = originPoint
-        ? originPoint.floorId
-        : (currentEstimate && locator) ? locator.floor.floorId : currentFloorId();
-      const route = planRoute(startLL, room.ll,
-        {startFloor, endFloor: room.floorId});
-      searchDest = route ? dest : null;
+      // Start from the origin bar (typed place/room or a dropped pin). With no
+      // origin there is nothing to route from: the destination is pinned and
+      // its nav card shown (so Share is available), but no route is invented.
+      const startLL = originPoint ? [originPoint.ll[0], originPoint.ll[1]] : null;
+      const startFloor = originPoint ? originPoint.floorId : null;
+      const opts = {startFloor, endFloor: room.floorId};
       // The room becomes the destination: marker + 3D pin on its floor. Reveal
       // it now so the pin shows even when the destination is on another floor.
       destinationFloor = room.floorId;
       destinationRevealed = true;
       if (destinationMarker) destinationMarker.setLngLat(room.ll);
       else destinationMarker = new maplibregl.Marker().setLngLat(room.ll).addTo(map);
-      // Deliberately do NOT switch floors when planning a route (distracting for
-      // a destination on another floor). Instead of zooming to the destination,
-      // frame the whole route so the user sees where they're going and from where.
-      showRoute(route);
-      if (route) {
-        map.fitBounds(routeBounds(route), {
-          padding: { top: 130, bottom: 180, left: 60, right: 60 }, duration: 800,
-        });
+      if (!originPoint) {
+        // Destination only: pin + nav card, no path and no start marker.
+        searchDest = dest;
+        showDestinationCard(room, dest);
+        searchInput.blur();
+        return;
       }
+      const finish = (route) => {
+        searchDest = route ? dest : null;
+        // Deliberately do NOT switch floors when planning a route (distracting
+        // for a destination on another floor). Instead of zooming to the
+        // destination, frame the whole route so the user sees where they're
+        // going and from where.
+        showRoute(route);
+        if (route) {
+          map.fitBounds(routeBounds(route), {
+            padding: { top: 130, bottom: 180, left: 60, right: 60 }, duration: 800,
+          });
+        }
+      };
       searchInput.blur();
+      finish(planRoute(startLL, room.ll, opts));
     }
 
     /**
@@ -4353,6 +4601,12 @@
       destinationRevealed = true;
       if (destinationMarker) destinationMarker.setLngLat(room.ll);
       else destinationMarker = new maplibregl.Marker().setLngLat(room.ll).addTo(map);
+      // Show the shared room in the destination bar, so the box matches the
+      // pin and a follow-up search starts from the right place.
+      const roomCode = split.building.sourceId ?? split.building.id;
+      searchInput.value = `${roomCode} ${room.text}`;
+      searchDest = { name: searchInput.value, place: { building: roomCode, room: room.text } };
+      updateFavUI();
       renderRoute();                    // paints/positions the destination pin
       map.flyTo({ center: room.ll, zoom: Math.max(map.getZoom(), 18), duration: 700 });
       setStatus(`Destination: ${split.building.sourceId ?? split.building.id} ${room.text}`, 8000);
@@ -4366,31 +4620,26 @@
       return `${place.building} ${place.room}`;
     }
 
-    /**
-     * The dropdown opens 6px below the search bar, but the floor/status row
-     * occupies that gap and paints over the list, hiding its first result.
-     * Give the list a blank first row exactly as tall as the covered space.
-     */
-    function sizeSuggestSpacer(spacer) {
-      const search = document.getElementById('search-input').closest('.search-control');
-      const row = document.querySelector('.topbar-row');
-      if (!search || !row || !spacer) return;
-      const s = search.getBoundingClientRect();
-      const r = row.getBoundingClientRect();
-      const firstTop = s.bottom + 6 + 6;   // dropdown top + list padding
-      const wantTop = r.bottom + 4;        // clear the row and its shadow
-      spacer.style.height = `${Math.max(0, Math.round(wantTop - firstTop))}px`;
-    }
-
     function renderSuggestions() {
       const q = searchInput.value.trim();
-      // An empty box lists this phone's favorites.
-      suggestions = q ? searchPlaces(placeIndex, q, 6) : placeIndex.filter((e) => e.favorite).slice(0, 6);
+      if (!suggestQueryReady(q)) {
+        suggestions = [];
+        suggestActive = -1;
+        suggestList.replaceChildren();
+        suggestList.hidden = true;
+        searchInput.setAttribute('aria-expanded', 'false');
+        return;
+      }
+      // Typing adds rooms and buildings (autocomplete), so "SU 21" -> SU 212
+      // and "SU" -> the building.
+      const placeHits = searchPlaces(placeIndex, q, 8);
+      const roomHits = searchRoomsAndBuildings(q, 8);
+      suggestions = [...placeHits, ...roomHits]
+        .sort((a, b) => (a.score ?? 9) - (b.score ?? 9))
+        .slice(0, 8)
+        .map((e) => (e.kind ? e : { ...e, kind: 'place' }));
       suggestActive = -1;
-      const spacer = document.createElement('li');
-      spacer.className = 'suggest-spacer';
-      spacer.setAttribute('aria-hidden', 'true');
-      suggestList.replaceChildren(spacer, ...suggestions.map((entry, i) => {
+      const items = suggestions.map((entry, i) => {
         const li = document.createElement('li');
         const btn = document.createElement('button');
         btn.type = 'button';
@@ -4407,23 +4656,53 @@
         name.textContent = entry.name;
         const sub = document.createElement('span');
         sub.className = 'suggest-sub';
-        sub.textContent = placeSubtitle(entry.place);
+        sub.textContent = entry.kind === 'place'
+          ? placeSubtitle(entry.place)
+          : entry.sub;
         body.append(name, sub);
         btn.append(star, body);
         // Keep focus in the input so its blur does not hide the list mid-tap.
         btn.addEventListener('pointerdown', (e) => e.preventDefault());
         btn.addEventListener('click', () => {
           hideSuggestions();
-          if (!campusRouter) { statusText.textContent = 'Buildings still loading'; return; }
-          goToPlace(entry);
+          chooseSuggestion(entry);
         });
         li.append(btn);
         return li;
-      }));
-      sizeSuggestSpacer(spacer);
-      const open = suggestions.length > 0 && document.activeElement === searchInput;
+      });
+      // Last row: a plain link to request a missing place, always visible.
+      if (PLACE_VOTE_FORM_URL) items.push(requestAdditionEl());
+      suggestList.replaceChildren(...items);
+      const open = (suggestions.length > 0 || !!PLACE_VOTE_FORM_URL)
+        && document.activeElement === searchInput;
       suggestList.hidden = !open;
       searchInput.setAttribute('aria-expanded', open ? 'true' : 'false');
+    }
+
+    /** Route to a chosen suggestion (place, room or building). */
+    function chooseSuggestion(entry) {
+      if (entry.kind === 'place') return goToPlace(entry);
+      const hit = resolveRoomSuggestion(entry);
+      if (!hit) { statusText.textContent = `"${entry.name}" is not on the map yet`; return; }
+      searchInput.value = entry.kind === 'building' ? entry.name : `${entry.building} ${entry.room}`;
+      routeTo(hit, entry.kind === 'building'
+        ? { name: entry.name, place: { building: entry.building, room: '' } }
+        : { name: searchInput.value, place: { building: entry.building, room: entry.room } });
+    }
+
+    /** The always-present last dropdown row: "Request an Addition". */
+    function requestAdditionEl() {
+      const li = document.createElement('li');
+      const a = document.createElement('a');
+      a.className = 'suggest-request';
+      a.href = PLACE_VOTE_FORM_URL;
+      a.target = '_blank';
+      a.rel = 'noopener';
+      a.textContent = 'Request an Addition';
+      a.addEventListener('pointerdown', (e) => e.preventDefault());
+      a.addEventListener('click', () => hideSuggestions());
+      li.append(a);
+      return li;
     }
 
     function hideSuggestions() {
@@ -4431,13 +4710,6 @@
       searchInput.setAttribute('aria-expanded', 'false');
       searchInput.removeAttribute('aria-activedescendant');
     }
-
-    // Keep the blank first row matched to the floor/status row on rotation,
-    // window resize, or a font change that alters the row height.
-    window.addEventListener('resize', () => {
-      const spacer = suggestList.querySelector('.suggest-spacer');
-      if (spacer) sizeSuggestSpacer(spacer);
-    });
 
     function onSearchKey(e) {
       if (e.key === 'Enter') { runSearch(); return; }
@@ -4487,7 +4759,7 @@
     function updateFavUI() {
       favRow.hidden = !searchDest;
       favForm.hidden = true;
-      favBtn.hidden = false;
+      favBtn.hidden = true;   // minimal nav: no star/"Save" control
       const fav = currentFavorite();
       favBtn.textContent = fav ? `★ Saved as “${fav.name}”` : '☆ Save';
       favBtn.title = fav ? 'Remove from favorites' : 'Save this place under your own name';
@@ -4498,11 +4770,8 @@
 
     /** The form link for the current destination, or hidden when unset. */
     function updateVoteLink(fav) {
-      voteLink.hidden = !PLACE_VOTE_FORM_URL || !searchDest;
-      if (voteLink.hidden) return;
-      const name = encodeURIComponent(fav?.name ?? searchDest.name);
-      const place = encodeURIComponent(placeTarget(searchDest.place));
-      voteLink.href = PLACE_VOTE_FORM_URL.replaceAll('{name}', name).replaceAll('{place}', place);
+      // Minimal nav: "Request an Addition" lives in the search dropdown now.
+      voteLink.hidden = true;
     }
 
     /**
@@ -5071,13 +5340,6 @@
         if (route) {
           lastRoute = applyPersonalWalkTime(route);
           renderRoute();
-          const meta = document.getElementById('route-meta');
-          if (meta) {
-            const mins = Math.floor(lastRoute.totalSeconds / 60);
-            const secs = Math.round(lastRoute.totalSeconds % 60);
-            const time = mins > 0 ? `${mins}m ${secs}s` : `${secs}s`;
-            meta.textContent = `${distanceText(lastRoute.totalMeters)} · ${time} walk`;
-          }
         }
         // No route: keep the last good one. A floor change or a manually
         // placed pin can make a single re-plan fail transiently; clearing it
@@ -6810,14 +7072,13 @@
         }
         console.log(`navGraph: ${cachedFloors} cached, ${fallbackFloors} built on device`);
 
-        statusText.textContent = 'Building campus router...';
-        await new Promise((r) => setTimeout(r));
-
         // 3. OSM shapes (started in parallel above; likely already resolved).
+        statusText.textContent = 'Building campus router...';
         osmShapes = await osmPromise;
 
         campusRouter = buildCampusRouter(buildings, osmShapes, ignorePortals);
         window.campusRouter = campusRouter;   // handy for console debugging
+
         places = await placesPromise;
         placeIndex = buildPlaceIndex(places, favorites);
         createPortalLayer();
@@ -6828,14 +7089,6 @@
         // Bind the locator to the floor nearest the view now that graphs exist.
         ensureLocator([map.getCenter().lng, map.getCenter().lat]);
 
-        const totalNodes = buildings.reduce(
-          (a, b) => a + b.floors.reduce((x, f) => x + f.navGraph.stats.nodes, 0),
-          0
-        );
-        const s = campusRouter.stats;
-        graphStats.textContent =
-          `${s.buildings} buildings, ${totalNodes} nodes, ${s.exits} exits, ` +
-          `${s.outdoor.nodes} path nodes, ${s.buildMs}ms`;
         statusText.textContent = 'Ready';
         // A shared ?code= room link is an explicit destination: open with its
         // pin instead of covering it with the first-load tour or the automatic
