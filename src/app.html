@@ -509,12 +509,12 @@
 
     /* ---- place suggestions (dropdown under the search box) --------------- */
     #topbar:focus-within { z-index: 30; }   /* the list overlaps the route card */
-    .search-row { position: relative; }
     .search-row:focus-within { z-index: 3; }
+    .search-control { position: relative; }
     #search-suggest, #origin-suggest {
       position: absolute;
       top: calc(100% + 6px);
-      left: 42px;   /* clear the A/B badge (34px + 8px gap) */
+      left: 0;      /* exactly the bar's width */
       right: 0;
       margin: 0;
       padding: 6px;
