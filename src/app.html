@@ -75,7 +75,7 @@
     #route-card {
       position: absolute;
       z-index: 22;
-      top: calc(126px + var(--safe-t));
+      top: calc(200px + var(--safe-t));
       left: 50%;
       transform: translateX(-50%);
       width: min(94vw, 460px);
@@ -153,6 +153,7 @@
       cursor: pointer;
     }
     .share-btn .share-icon { flex: none; width: 15px; height: 15px; }
+    .share-btn .share-label { white-space: nowrap; }
     .share-btn:disabled { opacity: 0.6; cursor: default; }
     .fav-form { display: flex; gap: 6px; flex: 1; min-width: 0; }
     .fav-form input {
@@ -332,8 +333,19 @@
       font-weight: 500;
       padding: 12px 0;
     }
-    #search-input::placeholder { color: var(--muted); font-weight: 400; }
-    #search-go {
+    #search-input::placeholder, #origin-input::placeholder { color: var(--muted); font-weight: 400; }
+    #origin-input {
+      flex: 1;
+      min-width: 0;
+      border: 0;
+      outline: 0;
+      background: transparent;
+      color: var(--ink);
+      font-size: 16px;
+      font-weight: 500;
+      padding: 12px 0;
+    }
+    #search-go, #origin-go {
       flex: none;
       border: 0;
       border-radius: 14px;
@@ -345,12 +357,60 @@
       cursor: pointer;
       transition: transform 0.12s ease, filter 0.2s;
     }
-    #search-go:active { transform: scale(0.95); filter: brightness(1.05); }
+    #search-go:active, #origin-go:active { transform: scale(0.95); filter: brightness(1.05); }
+
+    /* "Drop Pin": a round pushpin plus a small caption, sitting between the
+       origin input and its Search button. */
+    .pin-btn {
+      flex: none;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 1px;
+      padding: 0;
+      border: 0;
+      background: transparent;
+      color: var(--muted);
+      cursor: pointer;
+    }
+    .pin-circle {
+      display: grid;
+      place-items: center;
+      width: 38px;
+      height: 38px;
+      border-radius: 50%;
+      border: 1.5px solid color-mix(in srgb, var(--ink) 22%, transparent);
+      transition: background 0.2s, border-color 0.2s, color 0.2s;
+    }
+    .pin-circle svg { width: 22px; height: 22px; }
+    .pin-label {
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: 0.02em;
+      white-space: nowrap;
+      color: var(--muted);
+    }
+    .pin-btn:hover .pin-circle {
+      border-color: var(--ink);
+      color: var(--ink);
+      background: color-mix(in srgb, var(--ink) 6%, transparent);
+    }
+    .pin-btn.active .pin-circle {
+      border-color: transparent;
+      color: var(--accent-ink);
+      background: var(--accent);
+    }
+    .pin-btn.active .pin-label { color: var(--accent); }
+    .pin-btn:focus-visible {
+      outline: 3px solid color-mix(in srgb, var(--accent) 45%, transparent);
+      outline-offset: 2px;
+    }
 
     /* ---- place suggestions (dropdown under the search box) --------------- */
     #topbar:focus-within { z-index: 30; }   /* the list overlaps the route card */
     .search-control { position: relative; }
-    #search-suggest {
+    .search-control:focus-within { z-index: 3; }
+    #search-suggest, #origin-suggest {
       position: absolute;
       top: calc(100% + 6px);
       left: 0;
@@ -1080,16 +1140,40 @@
   </div>
 
   <header id="topbar">
+    <div class="search-control" id="origin-control">
+      <svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+           stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <circle cx="11" cy="11" r="7"></circle>
+        <path d="M21 21l-4.3-4.3"></path>
+      </svg>
+      <input id="origin-input" type="search" placeholder="Start Location"
+             autocomplete="off" aria-label="Origin place name, building code, or room number"
+             aria-controls="origin-suggest" aria-expanded="false" />
+      <button id="origin-pin" class="pin-btn" type="button"
+              title="Drop a pin for your starting point"
+              aria-label="Start Location / Drop Pin">
+        <span class="pin-circle" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+               stroke-linecap="round" stroke-linejoin="round">
+            <path d="M9 4h6l-1 6 3 3v2H7v-2l3-3z"/>
+            <path d="M12 15v6"/>
+          </svg>
+        </span>
+        <span class="pin-label">Drop Pin</span>
+      </button>
+      <button id="origin-go" title="Route from here">Search</button>
+      <ul id="origin-suggest" role="listbox" aria-label="Origins" hidden></ul>
+    </div>
     <div class="search-control">
       <svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
            stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
         <circle cx="11" cy="11" r="7"></circle>
         <path d="M21 21l-4.3-4.3"></path>
       </svg>
-      <input id="search-input" type="search" placeholder="Search — Subway, BMH 114A"
+      <input id="search-input" type="search" placeholder="Destination - Subway, BMH 114A"
              autocomplete="off" aria-label="Place name, or building code and room number"
              aria-controls="search-suggest" aria-expanded="false" />
-      <button id="search-go" title="Route there">Go</button>
+      <button id="search-go" title="Route there">Search</button>
       <ul id="search-suggest" role="listbox" aria-label="Places" hidden></ul>
     </div>
     <div class="topbar-row">
@@ -1107,7 +1191,7 @@
     </div>
   </header>
 
-  <div id="corridor-badge" role="status" aria-live="polite" hidden>Heading locked to hallway</div>
+  <div id="corridor-badge" role="status" aria-live="polite" hidden data-live-nav>Heading locked to hallway</div>
 
   <div id="route-card" hidden>
     <button id="route-toggle" class="route-head" aria-expanded="false">
@@ -1145,7 +1229,7 @@
           <circle cx="18" cy="19" r="3"></circle>
           <path d="M8.6 13.5l6.8 4M15.4 6.5l-6.8 4"></path>
         </svg>
-        <span class="share-label">Share</span>
+        <span class="share-label">Share Destination</span>
       </button>
     </div>
     <div id="route-steps" class="route-steps"></div>
@@ -1155,18 +1239,18 @@
   <div id="bottom-bar">
     <button id="view-btn" class="control-btn" title="Toggle 2D / 3D">2D</button>
     <button id="follow-btn" class="control-btn"
-            title="Follow me (camera faces my heading)">Follow</button>
+            title="Follow me (camera faces my heading)" hidden>Follow</button>
   </div>
 
   <div id="controls">
     <button id="location-btn" class="control-btn icon-btn" title="Use GPS Outdoors."
-            aria-label="Use GPS Outdoors.">
+            aria-label="Use GPS Outdoors." hidden>
       <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
         <path d="M12 8c-2.21 0-4 1.79-4 4s1.79 4 4 4 4-1.79 4-4-1.79-4-4-4zm8.94 3c-.46-4.17-3.77-7.48-7.94-7.94V1h-2v2.06C6.83 3.52 3.52 6.83 3.06 11H1v2h2.06c.46 4.17 3.77 7.48 7.94 7.94V23h2v-2.06c4.17-.46 7.48-3.77 7.94-7.94H23v-2h-2.06zM12 19c-3.87 0-7-3.13-7-7s3.13-7 7-7 7 3.13 7 7-3.13 7-7 7z"/>
       </svg>
     </button>
     <button id="anchor-btn" class="control-btn icon-btn" title="I'm Here"
-            aria-label="I'm Here">
+            aria-label="I'm Here" hidden>
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
            stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
         <path d="M12 21.5s7-6.4 7-11.5a7 7 0 1 0-14 0c0 5.1 7 11.5 7 11.5z"/>
@@ -1174,7 +1258,7 @@
       </svg>
     </button>
     <button id="room-pin-btn" class="control-btn icon-btn"
-            title="Locate by room" aria-label="Locate by room">
+            title="Locate by room" aria-label="Locate by room" hidden>
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
            stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
         <path d="M4 21V4h10v17M4 4l10-2v17M14 8h5v13M2 21h20"/>
@@ -1183,7 +1267,7 @@
     </button>
     <button id="block-door-btn" class="control-btn icon-btn"
             title="Mark the next door or staircase blocked"
-            aria-label="Mark next door blocked" style="color:#dc2626">
+            aria-label="Mark next door blocked" style="color:#dc2626" hidden>
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
            stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
         <circle cx="12" cy="12" r="9"/>
@@ -1206,11 +1290,11 @@
         <button id="cal-close" class="modal-close" aria-label="Close">&times;</button>
       </div>
       <div class="modal-body">
-        <p class="modal-lead" id="cal-lead">Indoor navigation requires calibration</p>
+        <p class="modal-lead" id="cal-lead">Route options</p>
 
         <!-- Method chooser -->
         <div class="cal-screen" data-screen="choose">
-          <button class="cal-option" data-method="height">
+          <button class="cal-option" data-method="height" hidden>
             <span class="opt-icon" aria-hidden="true">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
                    stroke-linecap="round" stroke-linejoin="round">
@@ -1223,7 +1307,7 @@
               <span class="opt-sub">Quick estimate — no walking needed</span>
             </span>
           </button>
-          <button class="cal-option" data-method="gps">
+          <button class="cal-option" data-method="gps" hidden>
             <span class="opt-icon" aria-hidden="true">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
                    stroke-linecap="round" stroke-linejoin="round">
@@ -1237,7 +1321,7 @@
               <span class="opt-sub">Most accurate — walk outdoors with GPS on</span>
             </span>
           </button>
-          <button class="cal-option" data-method="indoor">
+          <button class="cal-option" data-method="indoor" hidden>
             <span class="opt-icon" aria-hidden="true">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
                    stroke-linecap="round" stroke-linejoin="round">
@@ -1250,7 +1334,7 @@
               <span class="opt-sub">Guided — walk to a nearby room's door</span>
             </span>
           </button>
-          <button id="cal-advanced-btn" class="cal-btn" style="width:100%">Compass &amp; graph</button>
+          <button id="cal-advanced-btn" class="cal-btn" style="width:100%">Route preference</button>
         </div>
 
         <!-- Height -->
@@ -1339,9 +1423,21 @@
           <button id="cal-done-close" class="cal-btn cal-primary" style="width:100%">Done</button>
         </div>
 
-        <!-- Advanced: compass trim + graph -->
+        <!-- Advanced: compass trim + graph (hidden in minimal nav: two points only) -->
         <div class="cal-screen" data-screen="advanced" hidden>
+          <!-- Still part of the two-point demo: how routes prefer stairs/lifts. -->
           <div class="info-section">
+            <div class="info-label">Routing</div>
+            <div class="cal-row">
+              <span>Route preference</span>
+              <select id="portal-ignore-select" aria-label="Route preference">
+                <option value="both" selected>both</option>
+                <option value="stairs">Stairs only</option>
+                <option value="elevator">elevators only</option>
+              </select>
+            </div>
+          </div>
+          <div class="info-section live-nav-only" hidden>
             <div class="info-label">Heading</div>
             <div class="cal-row">
               <span>Raw</span>
@@ -1356,14 +1452,6 @@
               <span id="heading-snap-val" class="cal-val">&mdash;</span>
             </div>
             <div class="cal-row">
-              <span>Route preference</span>
-              <select id="portal-ignore-select" aria-label="Route preference">
-                <option value="both" selected>both</option>
-                <option value="stairs">Stairs only</option>
-                <option value="elevator">elevators only</option>
-              </select>
-            </div>
-            <div class="cal-row">
               <span>Compass trim</span>
               <span id="heading-trim-val" class="cal-val">0°</span>
             </div>
@@ -1375,7 +1463,7 @@
               <input type="checkbox" id="heading-snap-toggle" class="switch" checked />
             </label>
           </div>
-          <div class="info-section">
+          <div class="info-section live-nav-only" hidden>
             <div class="info-label">Walking model</div>
             <div class="cal-row"><span>Step length</span><span id="steplen-current" class="cal-val">&mdash;</span></div>
             <label class="switch-row">
@@ -1388,17 +1476,18 @@
               calibration walk needed.</p>
             <div id="anchor-cal-status" class="info-value" style="color:var(--muted);font-size:0.75rem">Off</div>
           </div>
-          <div class="info-label" style="margin-top:8px">Graph</div>
+          <div class="info-label live-nav-only" style="margin-top:8px" hidden>Graph</div>
           <div id="graph-stats" class="info-value" style="color:var(--muted);font-size:0.75rem">Not built</div>
-          <div class="info-label" style="margin-top:8px">Debug</div>
-          <label class="switch-row">
+          <div class="info-label live-nav-only" style="margin-top:8px" hidden>Debug</div>
+          <label class="switch-row live-nav-only" hidden>
             <span>Show heading field (debug)</span>
             <input type="checkbox" id="heading-field-toggle" class="switch" />
           </label>
-          <div class="info-value" style="color:var(--muted);font-size:0.7rem;margin:-2px 0 4px">
+          <div class="info-value live-nav-only" hidden
+               style="color:var(--muted);font-size:0.7rem;margin:-2px 0 4px">
             green = field active · amber = weak field
           </div>
-          <label class="switch-row">
+          <label class="switch-row live-nav-only" hidden>
             <span>Show particle cloud (debug)</span>
             <input type="checkbox" id="particles-toggle" class="switch" />
           </label>
@@ -1406,7 +1495,7 @@
             <span>Show regions (debug)</span>
             <input type="checkbox" id="regions-toggle" class="switch" />
           </label>
-          <label class="switch-row">
+          <label class="switch-row live-nav-only" hidden>
             <span>Lock rotation to heading (debug)</span>
             <input type="checkbox" id="heading-lock-toggle" class="switch" />
           </label>
@@ -1624,6 +1713,11 @@
   </script>
 
   <script type="module">
+    // This branch (minimal-nav) is the two-point demo: start and destination,
+    // no GPS/PDR/compass controls. The live-navigation code is kept but hidden,
+    // and its automatic prompts (tour, calibration) are switched off here.
+    const MINIMAL_NAV = true;
+
     import * as maplibregl from '/maplibre-gl.mjs';
     import { buildGraph, graphFromState } from './navgraph.mjs';
     import { decodeBundle } from './navgraph-codec.mjs';
@@ -1756,6 +1850,12 @@
     const searchInput = document.getElementById('search-input');
     const searchGo = document.getElementById('search-go');
     const suggestList = document.getElementById('search-suggest');
+    // Minimal-nav origin bar (above the destination bar): a place/room search
+    // or a pin dropped on the map. Routes run between these two points.
+    const originInput = document.getElementById('origin-input');
+    const originGo = document.getElementById('origin-go');
+    const originPinBtn = document.getElementById('origin-pin');
+    const originSuggestList = document.getElementById('origin-suggest');
     const favRow = document.getElementById('route-fav');
     const favBtn = document.getElementById('fav-btn');
     const favForm = document.getElementById('fav-form');
@@ -1782,6 +1882,16 @@
     // The current search destination, {name, place}; null for routes that did
     // not come from search (calibration walk, dev tap-to-route).
     let searchDest = null;
+    // The route's start: { ll:[lon,lat], floorId, name } from the origin bar
+    // (typed place/room or a dropped pin). null = fall back to a live estimate
+    // or the map centre.
+    let originPoint = null;
+    let originSuggestions = [];
+    let originSuggestActive = -1;
+    let placingOriginPin = false;   // the next map tap drops the start pin
+    let originMarker = null;
+    // The last resolved destination, so an origin change can re-plan at once.
+    let lastDestHit = null;
     // Shared room deeplink: ?code=<building-code><room-number> (SU112,
     // BMH114A, AS119-112). Parsed once; applied after the campus router and
     // floor labels exist (see the boot handler).
@@ -1856,6 +1966,16 @@
     locationBtn.addEventListener('click', startLiveLocate);
     viewBtn.addEventListener('click', () => { is3D = !is3D; applyViewMode(); });
     searchGo.addEventListener('click', runSearch);
+    originGo.addEventListener('click', submitOrigin);
+    originPinBtn.addEventListener('click', toggleOriginPin);
+    originInput.addEventListener('keydown', onOriginKey);
+    originInput.addEventListener('input', () => {
+      renderOriginSuggestions();
+      // Clearing the box clears the start point (the pin goes with it).
+      if (!originInput.value.trim() && originPoint) setOrigin(null, {reroute: false, quiet: true});
+    });
+    originInput.addEventListener('focus', renderOriginSuggestions);
+    originInput.addEventListener('blur', hideOriginSuggestions);
     searchInput.addEventListener('keydown', onSearchKey);
     searchInput.addEventListener('input', renderSuggestions);
     searchInput.addEventListener('focus', renderSuggestions);
@@ -2238,7 +2358,7 @@
     const TOUR_STEPS = [
       {target: '#anchor-btn', text: 'Place your location manually with the map pin.'},
       {target: '#room-pin-btn', text: 'Use room search to place yourself outside a room. Room numbers can be found on plaques placed next to each door'},
-      {target: '.search-control', text: 'Search for your destination.'},
+      {target: '#search-input', text: 'Search for your destination.'},
       {target: '#location-btn', phone: true, text: 'Use GPS Outdoors.'},
       {target: '#follow-btn', text: 'Keep the map centered on you.'},
       {target: '#view-btn', text: 'Switch between flat and 3D map.'},
@@ -2439,6 +2559,8 @@
     }
 
     function maybeStartTour() {
+      // Minimal nav has no live positioning to tour; keep the first load simple.
+      if (MINIMAL_NAV) return;
       if (tourActive || tourStage !== 'idle') return;
       if (tourSeen()) return;
       if (!calModal.hidden) return;
@@ -2959,6 +3081,9 @@
 
     /** Returning users who skipped the tour's calibration can still be prompted. */
     function autoOpenCalibrationModal() {
+      // Minimal nav is a two-point demo: no step counting or compass to
+      // calibrate, so the walking-model prompt is never shown.
+      if (MINIMAL_NAV) return;
       // Calibration needs a phone's sensors - never pop the modal on desktop.
       // (Same capability test as the tour: touch input = tablet/phone.)
       if (isDesktopDevice()) return;
@@ -3835,7 +3960,10 @@
       statusText.textContent = `Route is ${distanceText(route.totalMeters)} · ${time}`;
       if (routeCard) {
         const query = searchDest?.name ?? searchInput.value.trim();
-        if (routeTitle) routeTitle.textContent = query ? `To ${query}` : route.summary;
+        const fromName = originPoint ? originPoint.name : null;
+        if (routeTitle) routeTitle.textContent = query
+          ? (fromName ? `From ${fromName} to ${query}` : `To ${query}`)
+          : route.summary;
         if (routeMeta) routeMeta.textContent =
           `${distanceText(route.totalMeters)} · ${time} walk`;
         if (routeSteps) routeSteps.replaceChildren(...routePreviewSteps(route).map(routeStepEl));
@@ -4025,14 +4153,156 @@
       routeTo(hit, {name: entry.name, place: entry.place});
     }
 
+    // --- origin bar -------------------------------------------------------
+    // The origin is set either by typing a place name, building code or room
+    // (resolved with the same lookup as the destination) or by tapping "drop a
+    // pin" and then the map. Routes then start from that point, so this demo
+    // needs nothing from GPS, step counting or the compass.
+
+    /** Resolve a typed origin the way the destination bar resolves a query. */
+    function resolveQuery(q) {
+      if (!q) return null;
+      const best = searchPlaces(placeIndex, q, 1)[0];
+      if (best && best.score === 0) {
+        const hit = resolvePlace(buildings, best.place);
+        if (hit) return { ll: hit.ll, floorId: hit.floorId, name: best.name };
+      }
+      const split = splitRoomQuery(buildings, q);
+      if (split && split.roomText) {
+        const room = findRoom(split.building, split.roomText);
+        const code = split.building.sourceId ?? split.building.id;
+        if (room) return { ll: room.ll, floorId: room.floorId, name: `${code} ${room.text}` };
+      }
+      if (best) {
+        const hit = resolvePlace(buildings, best.place);
+        if (hit) return { ll: hit.ll, floorId: hit.floorId, name: best.name };
+      }
+      return null;
+    }
+
+    /**
+     * Set (or clear) the start point. The pin is drawn on the map and the
+     * current destination is re-planned from the new origin so the change is
+     * visible immediately.
+     */
+    function setOrigin(origin, { reroute = true, quiet = false } = {}) {
+      originPoint = origin;
+      if (originMarker) { originMarker.remove(); originMarker = null; }
+      if (origin) {
+        originMarker = new maplibregl.Marker({ color: '#16a34a' })
+          .setLngLat(origin.ll).addTo(map);
+        originInput.value = origin.name;
+      }
+      originInput.setAttribute('aria-expanded', 'false');
+      if (!quiet) setStatus(origin ? `Origin: ${origin.name}` : 'Origin cleared');
+      if (reroute && lastDestHit) routeTo(lastDestHit, searchDest);
+    }
+
+    /** "drop a pin": the next map tap becomes the start point. */
+    function toggleOriginPin() {
+      if (!campusRouter) { statusText.textContent = 'Buildings still loading'; return; }
+      placingAnchor = false;                 // the two tap modes are exclusive
+      anchorBtn.classList.remove('active');
+      placingOriginPin = !placingOriginPin;
+      originPinBtn.classList.toggle('active', placingOriginPin);
+      setStatus(placingOriginPin
+        ? 'Tap the map to drop the origin pin'
+        : 'Origin pin cancelled');
+    }
+
+    function submitOrigin() {
+      const q = originInput.value.trim();
+      if (!campusRouter) { statusText.textContent = 'Buildings still loading'; return; }
+      if (!q) { statusText.textContent = 'Type an origin, or drop a pin on the map'; return; }
+      hideOriginSuggestions();
+      if (originSuggestActive >= 0 && originSuggestions[originSuggestActive]) {
+        const entry = originSuggestions[originSuggestActive];
+        const hit = resolvePlace(buildings, entry.place);
+        if (hit) { setOrigin({ ll: hit.ll, floorId: hit.floorId, name: entry.name }); return; }
+      }
+      const resolved = resolveQuery(q);
+      if (!resolved) {
+        statusText.textContent = `No place or room matches "${q}"`;
+        return;
+      }
+      setOrigin(resolved);
+    }
+
+    function renderOriginSuggestions() {
+      if (!campusRouter) return;
+      const q = originInput.value.trim();
+      originSuggestions = q ? searchPlaces(placeIndex, q, 6) : [];
+      originSuggestActive = -1;
+      originSuggestList.replaceChildren(...originSuggestions.map((entry, i) => {
+        const li = document.createElement('li');
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'suggest-item';
+        btn.id = `origin-suggest-${i}`;
+        btn.setAttribute('role', 'option');
+        const star = document.createElement('span');
+        star.className = 'suggest-star';
+        star.textContent = entry.favorite ? '★' : '';
+        const body = document.createElement('span');
+        body.className = 'suggest-body';
+        const name = document.createElement('span');
+        name.className = 'suggest-name';
+        name.textContent = entry.name;
+        const sub = document.createElement('span');
+        sub.className = 'suggest-sub';
+        sub.textContent = placeSubtitle(entry.place);
+        body.append(name, sub);
+        btn.append(star, body);
+        // Keep focus in the input so its blur does not hide the list mid-tap.
+        btn.addEventListener('pointerdown', (e) => e.preventDefault());
+        btn.addEventListener('click', () => {
+          hideOriginSuggestions();
+          const hit = resolvePlace(buildings, entry.place);
+          if (hit) setOrigin({ ll: hit.ll, floorId: hit.floorId, name: entry.name });
+        });
+        li.append(btn);
+        return li;
+      }));
+      const open = originSuggestions.length > 0
+        && document.activeElement === originInput;
+      originSuggestList.hidden = !open;
+      originInput.setAttribute('aria-expanded', open ? 'true' : 'false');
+    }
+
+    function hideOriginSuggestions() {
+      originSuggestList.hidden = true;
+      originInput.setAttribute('aria-expanded', 'false');
+      originInput.removeAttribute('aria-activedescendant');
+    }
+
+    function onOriginKey(e) {
+      if (e.key === 'Enter') { submitOrigin(); return; }
+      if (e.key === 'Escape') { hideOriginSuggestions(); originSuggestActive = -1; return; }
+      if ((e.key !== 'ArrowDown' && e.key !== 'ArrowUp') || originSuggestList.hidden) return;
+      e.preventDefault();
+      const n = originSuggestions.length;
+      originSuggestActive = e.key === 'ArrowDown'
+        ? (originSuggestActive + 1) % n
+        : (originSuggestActive <= 0 ? n - 1 : originSuggestActive - 1);
+      originSuggestList.querySelectorAll('.suggest-item').forEach((el, i) =>
+        el.classList.toggle('active', i === originSuggestActive));
+      originInput.setAttribute('aria-activedescendant', `origin-suggest-${originSuggestActive}`);
+    }
+
     /** Route to a resolved room or point ({ll, floorId}) and make it the destination. */
     function routeTo(room, dest) {
-      // Start from the live estimate ("My Location") when there is one, else
-      // from wherever the map is centred.
-      const startLL = currentEstimate
-        ? [currentEstimate.lon, currentEstimate.lat]
-        : [map.getCenter().lng, map.getCenter().lat];
-      const startFloor = (currentEstimate && locator) ? locator.floor.floorId : currentFloorId();
+      lastDestHit = room;
+      // Start from the origin bar (typed place/room or a dropped pin); without
+      // one, fall back to a live estimate ("My Location") and then the map
+      // centre.
+      const startLL = originPoint
+        ? [originPoint.ll[0], originPoint.ll[1]]
+        : currentEstimate
+          ? [currentEstimate.lon, currentEstimate.lat]
+          : [map.getCenter().lng, map.getCenter().lat];
+      const startFloor = originPoint
+        ? originPoint.floorId
+        : (currentEstimate && locator) ? locator.floor.floorId : currentFloorId();
       const route = planRoute(startLL, room.ll,
         {startFloor, endFloor: room.floorId});
       searchDest = route ? dest : null;
@@ -4102,7 +4372,7 @@
      * Give the list a blank first row exactly as tall as the covered space.
      */
     function sizeSuggestSpacer(spacer) {
-      const search = document.querySelector('.search-control');
+      const search = document.getElementById('search-input').closest('.search-control');
       const row = document.querySelector('.topbar-row');
       if (!search || !row || !spacer) return;
       const s = search.getBoundingClientRect();
@@ -4283,7 +4553,7 @@
       shareBtn.disabled = true;
       if (shareResetTimer) clearTimeout(shareResetTimer);
       shareResetTimer = setTimeout(() => {
-        shareLabel.textContent = 'Share';
+        shareLabel.textContent = 'Share Destination';
         shareBtn.disabled = false;
         shareResetTimer = null;
       }, 1600);
@@ -4331,7 +4601,7 @@
     function updateShareButton() {
       shareBtn.hidden = !canShareDest();
       if (shareBtn.hidden) return;
-      shareLabel.textContent = 'Share';
+      shareLabel.textContent = 'Share Destination';
       shareBtn.disabled = false;
       if (shareResetTimer) { clearTimeout(shareResetTimer); shareResetTimer = null; }
     }
@@ -4367,6 +4637,14 @@
 
     // Map click handler: the only map-tap action is placing "I'm Here".
     map.on('click', (e) => {
+      if (placingOriginPin) {
+        placingOriginPin = false;
+        originPinBtn.classList.remove('active');
+        const ll = [e.lngLat.lng, e.lngLat.lat];
+        const hit = campusRouter?.buildingAt(ll, floorOfView());
+        setOrigin({ ll, floorId: hit?.floor?.floorId ?? floorOfView(), name: 'Dropped pin' });
+        return;
+      }
       if (!placingAnchor) return;
       placingAnchor = false;
       anchorBtn.classList.remove('active');
