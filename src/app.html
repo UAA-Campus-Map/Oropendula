@@ -95,12 +95,26 @@
       gap: 10px;
       width: 100%;
       padding: 10px 12px;
+    }
+    /* The expand/collapse target: just the chevron, so it can never overlap
+       the action controls beside it. */
+    .route-toggle {
+      flex: none;
+      display: grid;
+      place-items: center;
+      width: 34px;
+      height: 34px;
+      padding: 0;
       border: 0;
+      border-radius: 10px;
       background: transparent;
-      color: inherit;
-      font: inherit;
-      text-align: left;
+      color: var(--muted);
       cursor: pointer;
+    }
+    .route-toggle:hover { background: color-mix(in srgb, var(--ink) 6%, transparent); }
+    .route-toggle:focus-visible {
+      outline: 3px solid color-mix(in srgb, var(--accent) 45%, transparent);
+      outline-offset: 2px;
     }
     .route-icon {
       flex: none;
@@ -176,7 +190,11 @@
     }
     .share-btn .share-icon { flex: none; width: 15px; height: 15px; }
     .share-btn .share-label { white-space: nowrap; }
-    .share-btn:disabled { opacity: 0.6; cursor: default; }
+    .share-btn:disabled {
+      opacity: 0.45;
+      filter: grayscale(1);
+      cursor: not-allowed;
+    }
     .fav-form { display: flex; gap: 6px; flex: 1; min-width: 0; }
     .fav-form input {
       flex: 1;
@@ -1227,7 +1245,7 @@
   <div id="corridor-badge" role="status" aria-live="polite" hidden data-live-nav>Heading locked to hallway</div>
 
   <div id="route-card" hidden>
-    <button id="route-toggle" class="route-head" aria-expanded="false">
+    <div class="route-head">
       <span class="route-icon" aria-hidden="true">
         <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor"
              stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
@@ -1237,12 +1255,17 @@
       <span class="route-body">
         <span id="route-title" class="route-title">Route</span>
       </span>
+      <!-- Actions and the toggle are peers: nothing can cover Share. -->
       <span id="route-actions" class="route-actions"></span>
-      <svg class="route-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-           stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-        <path d="M6 9l6 6 6-6"/>
-      </svg>
-    </button>
+      <button id="route-toggle" class="route-toggle" type="button"
+              aria-expanded="false" aria-label="Expand route details"
+              title="Expand route details">
+        <svg class="route-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+             stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M6 9l6 6 6-6"/>
+        </svg>
+      </button>
+    </div>
     <!-- Destination actions live in the header row so the card stays short. -->
     <div id="route-fav" class="route-fav" hidden>
       <button id="fav-btn" class="fav-btn" type="button" hidden>☆ Save</button>
@@ -4822,9 +4845,13 @@
       return url.toString();
     }
 
-    /** True when this destination has a room deeplink worth sharing. */
+    /**
+     * Share is only meaningful for a room deeplink. Buildings and pinned
+     * ll/floor points have no canonical link, so the control is disabled (and
+     * visibly greyed) rather than copying a link that leads nowhere.
+     */
     function canShareDest() {
-      return !!searchDest && !searchDest.place?.ll;
+      return !!shareLinkFor(searchDest?.place);
     }
 
     /** Fallback copy for browsers without the async clipboard API. */
@@ -4863,9 +4890,9 @@
      * the button always does something useful.
      */
     async function onShareButton() {
-      if (!searchDest) return;
+      if (!searchDest || shareBtn.disabled) return;
       const link = shareLinkFor(searchDest.place);
-      if (!link) return;
+      if (!link) return;   // nothing shareable; the button is already greyed
       const title = searchDest.name || 'UAA Campus Map';
       // navigator.share needs a user gesture (we are in one) and is mobile-only
       // in practice; canShare guards a desktop browser that advertises but
@@ -4894,12 +4921,19 @@
     }
 
 
-    /** Show the share button only when this destination has a room deeplink. */
+    /**
+     * Share is shown for every destination but enabled only when it has a room
+     * deeplink; otherwise it is greyed out and explains why.
+     */
     function updateShareButton() {
-      shareBtn.hidden = !canShareDest();
+      shareBtn.hidden = !searchDest;
       if (shareBtn.hidden) return;
+      const ok = canShareDest();
+      shareBtn.disabled = !ok;
+      shareBtn.title = ok
+        ? 'Copy a link to this room'
+        : 'Only rooms can be shared — search a room to get a link';
       shareLabel.textContent = 'Share Destination';
-      shareBtn.disabled = false;
       if (shareResetTimer) { clearTimeout(shareResetTimer); shareResetTimer = null; }
     }
 
@@ -6947,10 +6981,16 @@
         const code = String(b.sourceId ?? f?.sourceId ?? b.id ?? '').trim();
         const primary = name || code;
         if (!primary) continue;
+        // Labels are bottom-anchored (the text sits ABOVE the point), so the
+        // point is normally the building's top edge. ESC sits inside the
+        // Student Union's footprint, so its label is moved east of its own
+        // centre, clear of the SU block and its label.
+        const east = (maxLon - minLon) * (code === 'ESC' ? 0.45 : 0);
+        const labelLat = code === 'ESC' ? (minLat + maxLat) / 2 : maxLat;
         features.push({
           type: 'Feature',
           properties: { text: name && code ? `${name}\n${code}` : primary },
-          geometry: { type: 'Point', coordinates: [(minLon + maxLon) / 2, maxLat] },
+          geometry: { type: 'Point', coordinates: [(minLon + maxLon) / 2 + east, labelLat] },
         });
       }
       map.addSource('building-labels', {
@@ -6976,9 +7016,11 @@
           'text-padding': 4,
         },
         paint: {
-          'text-color': '#2563eb',
-          'text-halo-color': '#ffffff',
-          'text-halo-width': 2,
+          // Dark green, ~8% lighter than #14532d, with no edge: the outline
+          // made the small labels hard to read.
+          'text-color': '#1d6b3c',
+          'text-halo-color': 'rgba(0, 0, 0, 0)',
+          'text-halo-width': 0,
         },
       }, before);
     }
