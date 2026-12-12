@@ -947,7 +947,9 @@
         bottom: auto;
         flex-direction: row;
       }
-      #bottom-bar { left: auto; right: calc(150px + var(--safe-r)); bottom: calc(18px + var(--safe-b)); }
+      /* The 150px right offset existed to clear the (now hidden) right-edge
+         control stack; the cog lives top-right, so the bar sits at the edge. */
+      #bottom-bar { left: auto; right: calc(10px + var(--safe-r)); bottom: calc(18px + var(--safe-b)); }
       #cal-modal { align-items: center; padding: 24px; }
     }
 
