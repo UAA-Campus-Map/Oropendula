@@ -202,6 +202,14 @@
       cursor: pointer;
     }
     #route-card.expanded .route-chevron { transform: rotate(180deg); }
+    /* Expanded, the header shows the full route text instead of an ellipsis. */
+    #route-card.expanded .route-title {
+      white-space: normal;
+      overflow: visible;
+      text-overflow: clip;
+      line-height: 1.35;
+    }
+    #route-card.expanded .route-head { align-items: flex-start; }
     .route-steps {
       max-height: 0;
       overflow: hidden;
@@ -4391,7 +4399,7 @@
         const entry = originSuggestions[originSuggestActive];
         const hit = resolveSuggestion(entry);
         if (hit) {
-          setOrigin({ ll: hit.ll, floorId: hit.floorId, name: entry.name }, { reroute: false });
+          setOrigin({ ll: hit.ll, floorId: hit.floorId, name: hit.name }, { reroute: false });
           return true;
         }
       }
@@ -4443,7 +4451,7 @@
       if (originSuggestActive >= 0 && originSuggestions[originSuggestActive]) {
         const entry = originSuggestions[originSuggestActive];
         const hit = resolveSuggestion(entry);
-        if (hit) resolved = { ll: hit.ll, floorId: hit.floorId, name: entry.name };
+        if (hit) resolved = { ll: hit.ll, floorId: hit.floorId, name: hit.name };
       }
       resolved ??= resolveQuery(q);
       if (!resolved) {
@@ -4502,7 +4510,7 @@
         btn.addEventListener('click', () => {
           hideOriginSuggestions();
           const hit = resolveSuggestion(entry);
-          if (hit) setOrigin({ ll: hit.ll, floorId: hit.floorId, name: entry.name });
+          if (hit) setOrigin({ ll: hit.ll, floorId: hit.floorId, name: hit.name });
         });
         li.append(btn);
         return li;
@@ -4684,10 +4692,16 @@
       if (entry.kind === 'place') return goToPlace(entry);
       const hit = resolveRoomSuggestion(entry);
       if (!hit) { statusText.textContent = `"${entry.name}" is not on the map yet`; return; }
-      searchInput.value = entry.kind === 'building' ? entry.name : `${entry.building} ${entry.room}`;
-      routeTo(hit, entry.kind === 'building'
-        ? { name: entry.name, place: { building: entry.building, room: '' } }
-        : { name: searchInput.value, place: { building: entry.building, room: entry.room } });
+      // The box always keeps building + room ("SU 215"), never a bare number:
+      // it is written once into the state the card reads and once at the end,
+      // so nothing in the routing path can replace it with a short string.
+      const text = entry.kind === 'building' ? entry.name : `${entry.building} ${entry.room}`;
+      const dest = entry.kind === 'building'
+        ? { name: text, place: { building: entry.building, room: '' } }
+        : { name: text, place: { building: entry.building, room: entry.room } };
+      routeTo(hit, dest);
+      searchInput.value = text;
+      searchDest = dest;
     }
 
     /** The always-present last dropdown row: "Request an Addition". */
