@@ -3419,20 +3419,24 @@
       skybridge: '#16a085',
     };
 
-    // Route colour encodes the floor: red at level 1 -> green at the top
-    // level, interpolated by hue (red -> orange -> yellow -> green), so the
-    // change between floors is unmistakable. Levels are absolute, so a 4th
-    // floor reads green in every building.
+    // Route colour encodes the floor: the change between floors is what
+    // matters, so each level gets a distinct, fixed hue - red (1), orange (2),
+    // green (3), blue (4). Levels are absolute, so a 3rd floor reads green in
+    // every building. Above 4 the ramp keeps going green -> blue.
     function maxFloorLevel() {
       let m = 1;
       for (const b of buildings) for (const f of b.floors) m = Math.max(m, floorLevelOf(f.floorId));
       return m;
     }
+    // Level -> hue. 1 red, 2 orange, 3 green, 4 blue; higher floors continue
+    // from green toward blue.
+    const LEVEL_HUES = [0, 35, 120, 220];
     function floorLevelColor(level) {
-      if (level <= 0) return 'hsl(220, 62%, 52%)';   // basements: blue
-      const max = maxFloorLevel();
-      const t = max > 1 ? (level - 1) / (max - 1) : 0;
-      return `hsl(${Math.round(120 * t)}, 72%, 50%)`;
+      if (level <= 0) return 'hsl(220, 30%, 38%)';   // basements: dark slate blue
+      if (level <= LEVEL_HUES.length) return `hsl(${LEVEL_HUES[level - 1]}, 72%, 50%)`;
+      const max = Math.max(maxFloorLevel(), level);
+      const t = (level - 4) / Math.max(1, max - 4);
+      return `hsl(${Math.round(220 + 30 * t)}, 72%, 50%)`;
     }
     function floorColorFor(floorId) {
       return floorLevelColor(floorLevelOf(floorId));
@@ -4485,7 +4489,7 @@
         .slice(0, 8)
         .map((e) => (e.kind ? e : { ...e, kind: 'place' }));
       originSuggestActive = -1;
-      originSuggestList.replaceChildren(...originSuggestions.map((entry, i) => {
+      const originItems = originSuggestions.map((entry, i) => {
         const li = document.createElement('li');
         const btn = document.createElement('button');
         btn.type = 'button';
@@ -4514,8 +4518,10 @@
         });
         li.append(btn);
         return li;
-      }));
-      const open = originSuggestions.length > 0
+      });
+      if (PLACE_VOTE_FORM_URL) originItems.push(requestAdditionEl());
+      originSuggestList.replaceChildren(...originItems);
+      const open = (originSuggestions.length > 0 || !!PLACE_VOTE_FORM_URL)
         && document.activeElement === originInput;
       originSuggestList.hidden = !open;
       originInput.setAttribute('aria-expanded', open ? 'true' : 'false');
