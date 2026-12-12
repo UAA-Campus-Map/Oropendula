@@ -4305,9 +4305,13 @@
 
     /** Resolve a dropdown entry of any kind to a routable hit. */
     function resolveSuggestion(entry) {
-      return entry.kind === 'place'
-        ? resolvePlace(buildings, entry.place)
-        : resolveRoomSuggestion(entry);
+      if (entry.kind === 'place') {
+        const hit = resolvePlace(buildings, entry.place);
+        // resolvePlace returns a room descriptor, which has no display name;
+        // the dropdown entry carries it.
+        return hit ? { ...hit, name: hit.name ?? entry.name } : null;
+      }
+      return resolveRoomSuggestion(entry);
     }
 
     /** Resolve a room/building suggestion to a routable hit. */
@@ -4381,12 +4385,12 @@
       if (origin) {
         originMarker = new maplibregl.Marker({ color: '#16a34a' })
           .setLngLat(origin.ll).addTo(map);
-        originInput.value = origin.name;
+        originInput.value = origin.name ?? '';
       }
       applyOriginVisibility();
       renderRoute();   // repaint so the route's 3D layer picks up the pin
       originInput.setAttribute('aria-expanded', 'false');
-      if (!quiet) setStatus(origin ? `Origin: ${origin.name}` : 'Origin cleared');
+      if (!quiet) setStatus(origin ? `Origin: ${origin.name ?? 'Start'}` : 'Origin cleared');
       if (reroute && lastDestHit) routeTo(lastDestHit, searchDest);
     }
 
