@@ -353,6 +353,61 @@
     }
     #topbar > * { pointer-events: auto; }
 
+    /* A/B stop badges to the left of each search bar, joined by a down arrow
+       that reads as "from A to B". */
+    .search-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-width: 0;
+    }
+    .search-row > .search-control { flex: 1; min-width: 0; }
+    /* One narrow column on the left holds A, the down arrow and B, so the two
+       bars keep their tight stacked spacing. */
+    .stop-col {
+      flex: none;
+      position: relative;   /* the arrow is positioned against this column */
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .stop-badge {
+      display: grid;
+      place-items: center;
+      width: 34px;
+      height: 34px;
+      border-radius: 50%;
+      color: #fff;
+      font-size: 18px;
+      font-weight: 900;
+      letter-spacing: 0.02em;
+      box-shadow: var(--shadow-sm);
+    }
+    /* Badge colours are the map pins verbatim: the default MapLibre marker
+       green for A and its blue for B, so the letters and pins always agree. */
+    .stop-a { background: #16a34a; }
+    .stop-b { background: #3fb1ce; }   /* blue: matches the destination pin */
+    /* Taken out of the column's flow so it cannot push "B" down: the badge
+       stays centred on its bar and the arrow spans the gap above it. */
+    .stop-arrow {
+      position: absolute;
+      left: 0;
+      bottom: calc(100% + 3px);   /* centred in the A-B gap */
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      width: 34px;
+      height: 18px;
+      color: var(--muted);
+      pointer-events: none;
+    }
+    .stop-arrow svg {
+      display: block;
+      width: 18px;
+      height: 18px;
+      stroke-width: 5;
+    }
+
     .search-control {
       display: flex;
       align-items: center;
@@ -454,12 +509,12 @@
 
     /* ---- place suggestions (dropdown under the search box) --------------- */
     #topbar:focus-within { z-index: 30; }   /* the list overlaps the route card */
-    .search-control { position: relative; }
-    .search-control:focus-within { z-index: 3; }
+    .search-row { position: relative; }
+    .search-row:focus-within { z-index: 3; }
     #search-suggest, #origin-suggest {
       position: absolute;
       top: calc(100% + 6px);
-      left: 0;
+      left: 42px;   /* clear the A/B badge (34px + 8px gap) */
       right: 0;
       margin: 0;
       padding: 6px;
@@ -1191,7 +1246,11 @@
   </div>
 
   <header id="topbar">
-    <div class="search-control" id="origin-control">
+    <div class="search-row">
+      <span class="stop-col" aria-hidden="true">
+        <span class="stop-badge stop-a">A</span>
+      </span>
+      <div class="search-control" id="origin-control">
       <svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
            stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
         <circle cx="11" cy="11" r="7"></circle>
@@ -1214,8 +1273,17 @@
       </button>
       <button id="origin-go" title="Route from here">Search</button>
       <ul id="origin-suggest" role="listbox" aria-label="Origins" hidden></ul>
+      </div>
     </div>
-    <div class="search-control">
+    <div class="search-row">
+      <span class="stop-col" aria-hidden="true">
+        <span class="stop-arrow">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="5"
+               stroke-linecap="round" stroke-linejoin="round"><path d="M12 2v17M5 12l7 7 7-7"/></svg>
+        </span>
+        <span class="stop-badge stop-b">B</span>
+      </span>
+      <div class="search-control">
       <svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
            stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
         <circle cx="11" cy="11" r="7"></circle>
@@ -1226,6 +1294,7 @@
              aria-controls="search-suggest" aria-expanded="false" />
       <button id="search-go" title="Route there">Search</button>
       <ul id="search-suggest" role="listbox" aria-label="Places" hidden></ul>
+      </div>
     </div>
     <div class="topbar-row">
       <div class="floor-control"
