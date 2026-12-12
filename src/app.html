@@ -4564,7 +4564,9 @@
         return;
       }
       const finish = (route) => {
-        searchDest = route ? dest : null;
+        // The destination stands even when no path could be found: the pin,
+        // the card and Share describe a place, not a successful route.
+        searchDest = dest;
         // Deliberately do NOT switch floors when planning a route (distracting
         // for a destination on another floor). Instead of zooming to the
         // destination, frame the whole route so the user sees where they're
