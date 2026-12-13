@@ -4788,6 +4788,9 @@
       const roomCode = split.building.sourceId ?? split.building.id;
       searchInput.value = `${roomCode} ${room.text}`;
       searchDest = { name: searchInput.value, place: { building: roomCode, room: room.text } };
+      // Remember the room as the resolved destination so adding an origin
+      // immediately re-routes instead of requiring the Search button again.
+      lastDestHit = room;
       updateFavUI();
       renderRoute();                    // paints/positions the destination pin
       map.flyTo({ center: room.ll, zoom: Math.max(map.getZoom(), 18), duration: 700 });
