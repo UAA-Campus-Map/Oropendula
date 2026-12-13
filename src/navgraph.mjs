@@ -223,6 +223,7 @@ export function buildGraphState(walls, doors = [], { passages: buildPassagesEnab
   // (thin) rectangle with a node in the middle of it.
   const used = new Uint8Array(W * H);
   const nodes = [];
+  const rects = [];
   for (let r = 0; r < H; r++) {
     for (let c = 0; c < W; c++) {
       const i = r * W + c;
@@ -256,6 +257,7 @@ export function buildGraphState(walls, doors = [], { passages: buildPassagesEnab
       const nodeX = OX + ((c + c1 + 1) / 2) * CELL;
       const nodeY = OY + ((r + r1 + 1) / 2) * CELL;
       nodes.push([nodeX, nodeY]);
+      rects.push({ c, r, c1, r1, i: nodes.length - 1 });
     }
   }
 
@@ -276,6 +278,33 @@ export function buildGraphState(walls, doors = [], { passages: buildPassagesEnab
       // Add undirected edge
       adj[i].push([j, d]);
       adj[j].push([i, d]);
+    }
+  }
+
+  // Connect rectangles that share a real free-cell face. The visibility
+  // pass above caps links at MAX_LINK, so a large open room (atrium, parking
+  // deck) can be merged into one rectangle whose centre node is too far from
+  // its neighbours to link. A face-sharing pair is definitely mutually
+  // walkable, but only add the edge when its straight segment also stays in
+  // the free raster: corner-only/box-touching pairs otherwise cut walls.
+  const shareFace = (A, B) => {
+    const horiz = B.r <= A.r1 && A.r <= B.r1 &&
+      (B.c === A.c1 + 1 || A.c === B.c1 + 1);
+    const vert = B.c <= A.c1 && A.c <= B.c1 &&
+      (B.r === A.r1 + 1 || A.r === B.r1 + 1);
+    return horiz || vert;
+  };
+  for (let a = 0; a < rects.length; a++) {
+    for (let b = a + 1; b < rects.length; b++) {
+      const A = rects[a], B = rects[b];
+      if (!shareFace(A, B)) continue;
+      if (adj[A.i].some(([j]) => j === B.i)) continue;
+      if (!clearLine(nodes[A.i], nodes[B.i])) continue;
+      const d = Math.hypot(
+        nodes[A.i][0] - nodes[B.i][0],
+        nodes[A.i][1] - nodes[B.i][1]);
+      adj[A.i].push([B.i, d]);
+      adj[B.i].push([A.i, d]);
     }
   }
 
