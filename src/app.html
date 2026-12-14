@@ -1926,6 +1926,7 @@
     // Building labels appear at/above this zoom; collision handling hides any
     // label that would squish into another. Adjust this single constant.
     const BUILDING_LABEL_MIN_ZOOM = 15.5;
+    const PORTAL_LABEL_MIN_ZOOM = 17;
     let followMode = false;      // camera follows the live position
     let followPaused = false;    // a manual gesture paused it; tap Follow to resume
 
@@ -3821,6 +3822,14 @@
       return false;
     }
 
+    /** Short floor token for a portal label: "2" for 02, "B1" for B1. */
+    function portalFloorToken(floorId) {
+      const id = String(floorId ?? '').trim();
+      if (/^B\d+$/i.test(id)) return id.toUpperCase();
+      const n = parseInt(id, 10);
+      return Number.isFinite(n) ? String(n) : (id || '?');
+    }
+
     /** (Re)draw the route: 3D raised ribbons + a filtered 2D line. */
     function renderRoute() {
       // --- 3D: raised ribbons + vertical risers (whole route). Built ONLY in
@@ -3896,15 +3905,27 @@
 
       // Connector dots: one per vertical leg of the CURRENT route, so stairs/
       // elevators appear only where the path uses them. Empty without a route.
+      // The persistent text reads "Stairs to floor <n>" / "Elevator to floor
+      // <n>" and flips with the selected floor: on the connector's from-floor
+      // it points at the to-floor, and vice versa.
       if (map.getSource('portals')) {
+        const sel = currentFloorId();
         const portalFeatures = (lastRoute?.segments ?? [])
           .filter((s) => (s.tier === 'elevator' || s.tier === 'stairs') && s.ll)
-          .map((s) => ({
-            type: 'Feature',
-            properties: { kind: s.tier, building: s.building ?? '',
-                          fromFloor: s.fromFloor, toFloor: s.toFloor },
-            geometry: { type: 'Point', coordinates: s.ll },
-          }));
+          .map((s) => {
+            const from = String(s.fromFloor ?? '');
+            const to = String(s.toFloor ?? '');
+            const target = from === sel ? to : to === sel ? from : to;
+            return {
+              type: 'Feature',
+              properties: {
+                kind: s.tier, building: s.building ?? '',
+                fromFloor: s.fromFloor, toFloor: s.toFloor,
+                label: target ? `${s.tier === 'stairs' ? 'Stairs' : 'Elevator'} to floor ${portalFloorToken(target)}` : '',
+              },
+              geometry: { type: 'Point', coordinates: s.ll },
+            };
+          });
         map.getSource('portals').setData({ type: 'FeatureCollection', features: portalFeatures });
       }
 
@@ -3924,6 +3945,9 @@
       });
       const lineData = routeLineData(true);
       const ghostData = routeLineData(false);
+      // Keep the portal icons/labels above the 2D route line by inserting both
+      // line layers below 'portals' when they are first created.
+      const beforeRoute = map.getLayer('portals') ? 'portals' : undefined;
       if (!map.getSource('navigation-route')) {
         map.addSource('navigation-route', { type: 'geojson', data: lineData });
         map.addLayer({
@@ -3935,7 +3959,7 @@
             'line-color': ['get', 'color'],
             'line-width': 4,
           },
-        });
+        }, beforeRoute);
       } else {
         map.getSource('navigation-route').setData(lineData);
       }
@@ -3951,7 +3975,7 @@
             'line-width': 3,
             'line-opacity': 0.25,
           },
-        });
+        }, beforeRoute);
       } else {
         map.getSource('navigation-route-ghost').setData(ghostData);
       }
@@ -6641,6 +6665,22 @@
       return g.getImageData(0, 0, size, size);
     }
 
+    // A plain white rectangle with a black outline. Used as the label
+    // background; icon-text-fit stretches it to the exact text box + padding,
+    // so it stays rectangular (unlike the circular connector icon).
+    function makePortalLabelBox() {
+      const size = 32;
+      const canvas = document.createElement('canvas');
+      canvas.width = canvas.height = size;
+      const g = canvas.getContext('2d');
+      g.fillStyle = '#ffffff';
+      g.fillRect(1, 1, size - 2, size - 2);
+      g.strokeStyle = '#000000';
+      g.lineWidth = 2;
+      g.strokeRect(1, 1, size - 2, size - 2);
+      return g.getImageData(0, 0, size, size);
+    }
+
     // Stair and elevator markers, one shared source/layer. The source stays
     // EMPTY at boot: an unrelated stairwell dot is noise. renderRoute fills it
     // with one marker per vertical leg of the current route, so markers appear
@@ -6655,6 +6695,18 @@
         const id = `portal-${kind}`;
         if (!map.hasImage(id)) map.addImage(id, makePortalIcon(kind), { pixelRatio: 2 });
       }
+      if (!map.hasImage('portal-label-box')) {
+        // 9-slice the box so the black border stays 2px while only the white
+        // interior stretches to fit each label (no thick side bars).
+        const border = 2;
+        map.addImage('portal-label-box', makePortalLabelBox(), {
+          pixelRatio: 2,
+          stretchX: [[border, 32 - border]],
+          stretchY: [[border, 32 - border]],
+          content: [border, border, 32 - border, 32 - border],
+        });
+      }
+      // Connector dots: one symbol layer, no text.
       map.addLayer({
         id: 'portals',
         type: 'symbol',
@@ -6667,6 +6719,33 @@
           'icon-size': 1,
           'icon-allow-overlap': true,
           'icon-ignore-placement': true,
+        },
+      });
+      // Persistent labels, drawn above the dots. The white rectangle image is
+      // fitted to the text (4px padding) and hidden at campus overview zoom.
+      map.addLayer({
+        id: 'portal-labels',
+        type: 'symbol',
+        source: 'portals',
+        minzoom: PORTAL_LABEL_MIN_ZOOM,
+        layout: {
+          'icon-image': 'portal-label-box',
+          'icon-text-fit': 'both',
+          'icon-text-fit-padding': [4, 4, 4, 4],
+          'icon-allow-overlap': true,
+          'icon-ignore-placement': true,
+          'text-field': ['get', 'label'],
+          'text-font': ['Noto Sans Medium'],
+          'text-size': 12,
+          'text-anchor': 'bottom',
+          'text-offset': [0, -1.6],
+          'text-allow-overlap': true,
+          'text-ignore-placement': true,
+        },
+        paint: {
+          'text-color': '#000000',
+          'text-halo-color': '#ffffff',
+          'text-halo-width': 1.2,
         },
       });
       map.on('click', 'portals', (e) => {
@@ -7208,6 +7287,13 @@
         map.setLayoutProperty('portals', 'visibility', is3D ? 'none' : 'visible');
         // Points carry the vertical leg's end floors; show the dot on either.
         if (!is3D) map.setFilter('portals', ['any',
+          ['==', ['get', 'fromFloor'], floorId],
+          ['==', ['get', 'toFloor'], floorId]]);
+      }
+      if (map.getLayer('portal-labels')) {
+        map.setLayoutProperty('portal-labels', 'visibility', is3D ? 'none' : 'visible');
+        // Same floor filter as the dots so the label follows the selected floor.
+        if (!is3D) map.setFilter('portal-labels', ['any',
           ['==', ['get', 'fromFloor'], floorId],
           ['==', ['get', 'toFloor'], floorId]]);
       }
