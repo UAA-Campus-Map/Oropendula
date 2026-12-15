@@ -2179,6 +2179,7 @@
         map.easeTo({ pitch: 0, bearing: lockBearing ?? 0, duration: 500 });
       }
       applyRotationMode();
+      if (map.getLayer('portal-labels')) map.moveLayer('portal-labels');
       applyFloorFilter(currentFloorId());
       applyLiveMode();
       if (!is3D && showParticles) updateParticles(true);
@@ -3905,23 +3906,61 @@
 
       // Connector dots: one per vertical leg of the CURRENT route, so stairs/
       // elevators appear only where the path uses them. Empty without a route.
-      // The persistent text reads "Stairs to floor <n>" / "Elevator to floor
-      // <n>" and flips with the selected floor: on the connector's from-floor
-      // it points at the to-floor, and vice versa.
+      // The text names the direction of travel (start -> destination): the
+      // floor of the preceding leg and the floor of the next leg, e.g.
+      // "Stairs floor 1 <-> 3" when the route goes 1->3, or "3 <-> 1" reversed.
       if (map.getSource('portals')) {
+        const segs = lastRoute?.segments ?? [];
+        // The floor a segment leaves from / arrives on, in travel order.
+        const fromFloorOf = (seg, i) => {
+          if (seg.tier === 'stairs' || seg.tier === 'elevator') {
+            for (let k = i - 1; k >= 0; k--) {
+              const p = segs[k];
+              if (p.floor) return p.floor;
+              if (p.toFloor) return p.toFloor;
+            }
+            return seg.fromFloor ?? null;
+          }
+          return seg.floor ?? null;
+        };
+        const toFloorOf = (seg, i) => {
+          if (seg.tier === 'stairs' || seg.tier === 'elevator') {
+            for (let k = i + 1; k < segs.length; k++) {
+              const nx = segs[k];
+              if (nx.floor) return nx.floor;
+              if (nx.fromFloor) return nx.fromFloor;
+            }
+            return seg.toFloor ?? null;
+          }
+          return seg.floor ?? null;
+        };
         const sel = currentFloorId();
-        const portalFeatures = (lastRoute?.segments ?? [])
+        const portalFeatures = segs
           .filter((s) => (s.tier === 'elevator' || s.tier === 'stairs') && s.ll)
-          .map((s) => {
+          .map((s, i) => {
+            const idx = segs.indexOf(s);
+            const a = fromFloorOf(s, idx);
+            const b = toFloorOf(s, idx);
+            const kind = s.tier === 'stairs' ? 'stairs' : 'elevator';
+            const kindCap = s.tier === 'stairs' ? 'Stairs' : 'Elevator';
+            const label3d = a && b
+              ? `${kind}, floor ${portalFloorToken(a)} to ${portalFloorToken(b)}`
+              : (b ? `${kind}, floor ${portalFloorToken(b)}`
+                   : (a ? `${kind}, floor ${portalFloorToken(a)}` : ''));
+            // 2D uses the original label: "Stairs to floor N" pointing at the
+            // other end of the connector, flipping with the selected floor.
             const from = String(s.fromFloor ?? '');
             const to = String(s.toFloor ?? '');
             const target = from === sel ? to : to === sel ? from : to;
+            const label2d = target
+              ? `${kindCap} to floor ${portalFloorToken(target)}` : '';
             return {
               type: 'Feature',
               properties: {
                 kind: s.tier, building: s.building ?? '',
                 fromFloor: s.fromFloor, toFloor: s.toFloor,
-                label: target ? `${s.tier === 'stairs' ? 'Stairs' : 'Elevator'} to floor ${portalFloorToken(target)}` : '',
+                label: label3d,
+                label2d,
               },
               geometry: { type: 'Point', coordinates: s.ll },
             };
@@ -6748,6 +6787,8 @@
           'text-halo-width': 1.2,
         },
       });
+      // Keep the label layer above route lines/walls/3D extrusions.
+      if (map.getLayer('portal-labels')) map.moveLayer('portal-labels');
       map.on('click', 'portals', (e) => {
         const f = e.features[0];
         if (!f) return;
@@ -7284,18 +7325,32 @@
         }
       }
       if (map.getLayer('portals')) {
+        // The 2D icon dots exist only in the flat plan; 3D uses the text box.
         map.setLayoutProperty('portals', 'visibility', is3D ? 'none' : 'visible');
-        // Points carry the vertical leg's end floors; show the dot on either.
         if (!is3D) map.setFilter('portals', ['any',
           ['==', ['get', 'fromFloor'], floorId],
           ['==', ['get', 'toFloor'], floorId]]);
       }
       if (map.getLayer('portal-labels')) {
-        map.setLayoutProperty('portal-labels', 'visibility', is3D ? 'none' : 'visible');
-        // Same floor filter as the dots so the label follows the selected floor.
-        if (!is3D) map.setFilter('portal-labels', ['any',
-          ['==', ['get', 'fromFloor'], floorId],
-          ['==', ['get', 'toFloor'], floorId]]);
+        // Text boxes stay visible in 3D so a route's stairs/elevator leg is
+        // readable there too. In 2D the label follows the selected floor; in
+        // 3D the whole stack is visible, so show every connector label.
+        map.setLayoutProperty('portal-labels', 'visibility', 'visible');
+        if (is3D) {
+          map.setFilter('portal-labels', null);
+        } else {
+          map.setFilter('portal-labels', ['any',
+            ['==', ['get', 'fromFloor'], floorId],
+            ['==', ['get', 'toFloor'], floorId]]);
+        }
+        // 3D keeps the directional "stairs, floor x to y"; 2D uses the
+        // original "Stairs to floor N" that flips with the selected floor.
+        map.setLayoutProperty('portal-labels', 'text-field',
+          ['get', is3D ? 'label' : 'label2d']);
+        // In a pitched 3D view the symbol anchors at ground elevation; lift it
+        // above the extruded landing so it doesn't sit under the floor plate.
+        map.setLayoutProperty('portal-labels', 'text-offset',
+          is3D ? [0, -2.6] : [0, -1.6]);
       }
       if (map.getLayer('building-labels')) {
         map.setLayoutProperty('building-labels', 'visibility', is3D ? 'none' : 'visible');
@@ -7385,6 +7440,8 @@
         createPortalLayer();
         populateFloorPicker(buildings);
         buildStructure3D();                  // extruded walls + floor plates
+        // Labels added before the 3D layers would sit underneath them.
+        if (map.getLayer('portal-labels')) map.moveLayer('portal-labels');
         try { buildBuildingLabels(); }       // name/code labels (minzoom 18.5)
         catch (err) { console.warn('building labels failed:', err); }
         // Bind the locator to the floor nearest the view now that graphs exist.
