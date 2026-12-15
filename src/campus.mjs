@@ -42,6 +42,7 @@
  */
 
 import { floorLevelOf } from './floors.mjs';
+import { SAME_FLOOR_SCALE, SAME_FLOOR_UNREACHABLE } from './navgraph-codec.mjs';
 import { crossBarrier, nearestApproach } from './geo.mjs';
 
 /** Walking speeds, metres per second. */
@@ -1065,9 +1066,58 @@ export function buildOutdoorGraph(shapes, lat = 61.19, obstacleSegs = null,
  *   'elevator' to ignore elevator connectors, or null/undefined to use both.
  * @returns {{route: Function, stats: object}}
  */
-export function buildCampusRouter(buildings, outdoorShapes = null, ignorePortals = null) {
-  const t0 = performance.now();
+/**
+ * Attach a portal point to its floor graph. A manually placed portal often
+ * sits on (or a hair outside) the wall, where the exact point sees no nodes;
+ * fall back to the nearest walkable cell so the floor can still reach it.
+ */
+export function campusAttachPortal(g, ll, barriers = []) {
+  const a = g.attach(ll, { barriers });
+  if (a.length) return a;
+  const nw = g.nearestWalkable(ll, 120);
+  return nw ? g.attach(nw, { barriers }) : [];
+}
 
+/** Descriptor for one macro node, used to validate precomputed matrices. */
+export function macroNodeDescriptor(n) {
+  return { kind: n.kind, id: n.id };
+}
+
+/**
+ * Load a bundle's precomputed same-floor matrix for `floor` into `out` as
+ * `i:j -> seconds` (i < j). Returns true when the matrix was present, valid
+ * (descriptors match the macro nodes on that floor) and applied; false when
+ * the caller must compute the matrix itself.
+ */
+function sameFloorMatrixFromBundle(floor, idxs, nodes, out) {
+  const sf = floor.sameFloor;
+  if (!sf) return false;
+  const sn = sf.n;
+  if (!(sn >= 2) || sf.data.length !== (sn * (sn - 1)) / 2) return false;
+  // The bundle matrix rows must correspond 1:1 with this floor's macro nodes.
+  if (sn !== idxs.length) return false;
+  for (let a = 0; a < sn; a++) {
+    const d = sf.descriptors[a];
+    const n = nodes[idxs[a]];
+    if (!d || d.kind !== n.kind || d.id !== n.id) return false;
+  }
+  for (let a = 0; a < sn; a++) {
+    for (let b = a + 1; b < sn; b++) {
+      const v = sf.data[(a * (2 * sn - a - 1)) / 2 + (b - a - 1)];
+      if (v === SAME_FLOOR_UNREACHABLE) continue;
+      out.set(`${idxs[a]}:${idxs[b]}`, v / SAME_FLOOR_SCALE);
+    }
+  }
+  return true;
+}
+
+/**
+ * Link vertical connectors across floors and build the macro-graph node list
+ * (exterior doors, skybridge portals, connector stops). Also sets
+ * `b._connectors` and each floor's `_bbox`. Shared by the router and by the
+ * import tool's same-floor matrix precomputation.
+ */
+export function campusMacroNodes(buildings, ignorePortals = null) {
   // --- link vertical connectors across floors ------------------------------
   // The same physical elevator/stairwell appears on every floor at (nearly)
   // the same plan position; match stops by proximity.
@@ -1157,6 +1207,51 @@ export function buildCampusRouter(buildings, outdoorShapes = null, ignorePortals
     }
   }
   const scale = metresPerDeg(nodes[0]?.ll[1] ?? 61.19);
+  return { nodes, scale };
+}
+
+/**
+ * Compute the per-floor same-floor macro-node distance matrices used by
+ * buildCampusRouter, for embedding in navGraph bundles (v2). Returns
+ * Map<floor, {n, descriptors, edges}> where edges are [a, b, seconds] with
+ * indices into that floor's macro-node list (in the same order
+ * campusMacroNodes() produces them).
+ */
+export function computeSameFloorMatrices(buildings) {
+  const { nodes } = campusMacroNodes(buildings);
+  const byFloor = new Map();
+  for (let i = 0; i < nodes.length; i++) {
+    let list = byFloor.get(nodes[i].floor);
+    if (!list) byFloor.set(nodes[i].floor, list = []);
+    list.push(i);
+  }
+  const out = new Map();
+  for (const [floor, idxs] of byFloor) {
+    if (idxs.length < 2) continue;
+    const g = floor.navGraph;
+    const descriptors = idxs.map(i => macroNodeDescriptor(nodes[i]));
+    const att = new Map();
+    for (const i of idxs) att.set(i, campusAttachPortal(g, nodes[i].ll));
+    const edges = [];
+    for (let a = 0; a < idxs.length; a++) {
+      const i = idxs[a];
+      const ai = att.get(i);
+      if (!ai?.length) continue;
+      const run = g.dijkstraFromAttach(ai);
+      for (let b = a + 1; b < idxs.length; b++) {
+        const j = idxs[b];
+        const {dist} = g.distToAttach(run, att.get(j));
+        if (isFinite(dist)) edges.push([a, b, dist / INDOOR_SPEED]);
+      }
+    }
+    out.set(floor, { n: idxs.length, descriptors, edges });
+  }
+  return out;
+}
+
+export function buildCampusRouter(buildings, outdoorShapes = null, ignorePortals = null) {
+  const t0 = performance.now();
+  const { nodes, scale } = campusMacroNodes(buildings, ignorePortals);
   const N = nodes.length;
   const portalKey = (n) => `${n.building.id}|${n.floor.floorId}|${n.kind}|${n.id ?? ''}`;
   const interiorDoorKey = (b, f, d) => `${b.id}|${f.floorId}|door|interior-${d.id}`;
@@ -1178,20 +1273,21 @@ export function buildCampusRouter(buildings, outdoorShapes = null, ignorePortals
   const atGround = n => floorLevelOf(n.floor.floorId) === 1;
   const sameFloorLevel = (a, b) => floorLevelOf(a) === floorLevelOf(b);
 
-  // Attach every node to its floor's graph once. A manually placed portal often
-  // sits on (or a hair outside) the wall, where the exact point sees no nodes;
-  // fall back to the nearest walkable cell so the floor can still reach it.
-  const attachPortal = (g, ll, barriers = []) => {
-    const a = g.attach(ll, { barriers });
-    if (a.length) return a;
-    const nw = g.nearestWalkable(ll, 120);
-    return nw ? g.attach(nw, { barriers }) : [];
+  // Same-floor distance matrix among all nodes on a floor. When the bundle
+  // ships a precomputed matrix (floor.sameFloor) it is used directly; otherwise
+  // one attach per node plus one Dijkstra per node computes it (the expensive
+  // path, kept as the fallback for v1 bundles).
+  const nodeAttachByFloor = new Map();   // floor -> Map<nodeIndex, attach[]>
+  const nodeAttachOnFloor = (floor) => {
+    let m = nodeAttachByFloor.get(floor);
+    if (m) return m;
+    m = new Map();
+    for (let i = 0; i < N; i++) {
+      if (nodes[i].floor === floor) m.set(i, campusAttachPortal(floor.navGraph, nodes[i].ll));
+    }
+    nodeAttachByFloor.set(floor, m);
+    return m;
   };
-  const nodeAttach = nodes.map(n => attachPortal(n.floor.navGraph, n.ll));
-
-  // Same-floor distance matrix among all nodes on a floor. One attach per node
-  // (above) plus one Dijkstra per node gives every intra-floor edge in O(k),
-  // not the O(k^2) findPaths the macro graph used to run.
   const sameFloorSec = new Map();   // `${i}:${j}` (i<j) -> seconds
   {
     const byFloor = new Map();
@@ -1200,16 +1296,21 @@ export function buildCampusRouter(buildings, outdoorShapes = null, ignorePortals
       if (!list) byFloor.set(nodes[i].floor, list = []);
       list.push(i);
     }
-    for (const [, idxs] of byFloor) {
+    for (const [floor, idxs] of byFloor) {
       if (idxs.length < 2) continue;
-      const g = nodes[idxs[0]].floor.navGraph;
-      for (const i of idxs) {
-        if (!nodeAttach[i].length) continue;
-        const run = g.dijkstraFromAttach(nodeAttach[i]);
-        for (const j of idxs) {
-          if (j <= i) continue;
-          const {dist} = g.distToAttach(run, nodeAttach[j]);
-          if (isFinite(dist)) sameFloorSec.set(`${i}:${j}`, dist / INDOOR_SPEED);
+      if (!sameFloorMatrixFromBundle(floor, idxs, nodes, sameFloorSec)) {
+        const g = floor.navGraph;
+        const att = nodeAttachOnFloor(floor);
+        for (let a = 0; a < idxs.length; a++) {
+          const i = idxs[a];
+          const ai = att.get(i);
+          if (!ai?.length) continue;
+          const run = g.dijkstraFromAttach(ai);
+          for (let b = a + 1; b < idxs.length; b++) {
+            const j = idxs[b];
+            const {dist} = g.distToAttach(run, att.get(j));
+            if (isFinite(dist)) sameFloorSec.set(`${i}:${j}`, dist / INDOOR_SPEED);
+          }
         }
       }
     }
@@ -1233,7 +1334,7 @@ export function buildCampusRouter(buildings, outdoorShapes = null, ignorePortals
     cached = new Map();
     for (let i = 0; i < N; i++) {
       if (nodes[i].floor !== floor) continue;
-      const att = attachPortal(floor.navGraph, nodes[i].ll, barriers);
+      const att = campusAttachPortal(floor.navGraph, nodes[i].ll, barriers);
       if (att.length) cached.set(i, att);
     }
     byKey.set(key, cached);
@@ -1460,10 +1561,11 @@ export function buildCampusRouter(buildings, outdoorShapes = null, ignorePortals
     if (!pAtt.length) return null;
     const run = g.dijkstraFromAttach(pAtt, { barriers });
     const targets = nodeAttachFor(floor, barriers);
+    const plain = targets ? null : nodeAttachOnFloor(floor);
     const res = new Map();
     for (let i = 0; i < N; i++) {
       if (nodes[i].floor !== floor) continue;
-      const att = targets ? targets.get(i) : nodeAttach[i];
+      const att = targets ? targets.get(i) : plain.get(i);
       if (!att) continue;
       const {dist} = g.distToAttach(run, att);
       if (isFinite(dist)) res.set(i, {sec: dist / INDOOR_SPEED});

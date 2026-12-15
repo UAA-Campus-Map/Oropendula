@@ -395,13 +395,13 @@
       showImportError(e.reason?.message || String(e.reason || e)));
   </script>
   <script type="module">
-    import * as maplibregl from '/maplibre-gl.mjs';
+    import * as maplibregl from './maplibre-gl.mjs';
     import { makeToLL, lonLatToDxf, metresPerDegree, DXF_SCALE } from './geo.mjs';
     import { floorLevelOf } from './floors.mjs';
-    import { shapeSegments, extractPortals, cachePortals, portalsFromCache, isWallLayer }
+    import { shapeSegments, extractPortals, cachePortals, portalsFromCache, isWallLayer, computeSameFloorMatrices }
       from './campus.mjs';
-    import { buildGraphState } from './navgraph.mjs';
-    import { encodeFloorBlock, encodeBundleFromBlocks } from './navgraph-codec.mjs';
+    import { buildGraphState, graphFromState } from './navgraph.mjs';
+    import { encodeFloorBlock, encodeBundleFromBlocks, decodeFloor, floorGraphState, appendSameFloor } from './navgraph-codec.mjs';
     import { gzipBytes } from './navgraph-codec-io.mjs';
     import { navGraphInputs, graphInputHash, graphFingerprint, linesBBox } from './navgraph-source.mjs';
     import { doorwaysFromShapes } from './doorways.mjs';
@@ -409,7 +409,7 @@
     import { makeZip } from './zip.mjs';
     import { loadOsmShapes } from './osm.mjs';
     import { hullSamples, bestFitTranslation } from './align.mjs';
-    maplibregl.setWorkerUrl('/maplibre-gl-worker.mjs');
+    maplibregl.setWorkerUrl('./maplibre-gl-worker.mjs');
 
     const protocol = new pmtiles.Protocol({ metadata: true });
     maplibregl.addProtocol('pmtiles', protocol.tile);
@@ -466,6 +466,22 @@
     // Cache by URL: it stays put when a building id is renamed, whereas the
     // old `${id}/${floorId}` key missed and silently blanked the plan.
     const floorKey = (b, f) => f.url || `${b.id}/${f.floorId}`;
+
+    /**
+     * Config URLs (floor JSON + navGraph bundles) are written relative to the
+     * config's directory so the app works under any deployment path. Strip a
+     * legacy leading slash from loaded data so re-saving migrates it.
+     */
+    function normalizeRelativeUrls(cfg) {
+      if (!Array.isArray(cfg)) return cfg;
+      for (const b of cfg) {
+        if (typeof b.graphUrl === 'string') b.graphUrl = b.graphUrl.replace(/^\/+/, '');
+        for (const f of b.floors ?? []) {
+          if (typeof f.url === 'string') f.url = f.url.replace(/^\/+/, '');
+        }
+      }
+      return cfg;
+    }
 
     /** Numeric rank of a floor id; basements rank below 1, names rank 0. */
     function floorRank(id) {
@@ -587,7 +603,7 @@
     let deployedBBox;   // undefined = not fetched yet
     async function fetchDeployedConfig() {
       try {
-        const res = await fetch(`/buildings-config.json?t=${Date.now()}`, { cache: 'no-store' });
+        const res = await fetch(`./buildings-config.json?t=${Date.now()}`, { cache: 'no-store' });
         return res.ok ? await res.json() : null;
       } catch { return null; }
     }
@@ -640,7 +656,7 @@
       if (!el) return;
       if (osmCacheBBox === null) {
         try {
-          const res = await fetch(`/osm-paths.json?t=${Date.now()}`, { cache: 'no-store' });
+          const res = await fetch(`./osm-paths.json?t=${Date.now()}`, { cache: 'no-store' });
           osmCacheBBox = res.ok ? (await res.json()).bbox : undefined;
         } catch { osmCacheBBox = undefined; }
       }
@@ -661,7 +677,7 @@
       if (!required) return false;
       if (osmCacheBBox === null) {
         try {
-          const res = await fetch(`/osm-paths.json?t=${Date.now()}`, { cache: 'no-store' });
+          const res = await fetch(`./osm-paths.json?t=${Date.now()}`, { cache: 'no-store' });
           osmCacheBBox = res.ok ? (await res.json()).bbox : undefined;
         } catch { osmCacheBBox = undefined; }
       }
@@ -897,11 +913,17 @@
       return isFinite(x0) ? { x0, y0, x1, y1 } : null;
     }
 
+    /** Floor JSON url normalized for this page: relative urls keep working
+     *  whether the config stores "AS101-01.json" or "/AS101-01.json". */
+    function floorUrl(f) {
+      return String(f.url).replace(/^\//, '');
+    }
+
     async function loadFloorData(b, f) {
       const key = floorKey(b, f);
       if (floorData.has(key)) return floorData.get(key);
       try {
-        const res = await fetch(f.url);
+        const res = await fetch(floorUrl(f));
         if (!res.ok) return null;
         const text = await res.text();
         const data = JSON.parse(text);
@@ -2018,6 +2040,7 @@
     }
 
     function persist() {
+      normalizeRelativeUrls(config);
       localStorage.setItem(LS_KEY, JSON.stringify(config));
       if (!preflightBusy) artifactState = null;
     }
@@ -2026,9 +2049,9 @@
      *  Returns false (leaving `config` untouched) when the server is unreachable. */
     async function loadServerConfig() {
       try {
-        const res = await fetch(`/buildings-config.json?t=${Date.now()}`, { cache: 'no-store' });
+        const res = await fetch(`./buildings-config.json?t=${Date.now()}`, { cache: 'no-store' });
         if (!res.ok) return false;
-        config = await res.json();
+        config = normalizeRelativeUrls(await res.json());
         return true;
       } catch { return false; }
     }
@@ -2036,7 +2059,7 @@
     async function loadInitial() {
       const saved = localStorage.getItem(LS_KEY);
       if (saved) {
-        try { config = JSON.parse(saved); selected = { building: 0, floor: 0 }; return; } catch { /* fall through */ }
+        try { config = normalizeRelativeUrls(JSON.parse(saved)); selected = { building: 0, floor: 0 }; return; } catch { /* fall through */ }
       }
       await loadServerConfig();
     }
@@ -2425,7 +2448,7 @@
     }
 
     function makeGraphWorker() {
-      try { return new Worker('/navgraph-bundle-worker.mjs', { type: 'module' }); }
+      try { return new Worker('./navgraph-bundle-worker.mjs', { type: 'module' }); }
       catch { return null; }
     }
 
@@ -2457,6 +2480,64 @@
         worker.addEventListener('error', onError, { once: true });
         worker.postMessage({ id, floorId, walls, doors, sourceHash, mask });
       });
+    }
+
+    /**
+     * Compute the same-floor macro-node distance matrices for one building and
+     * append them to its floor blocks (navGraph bundle v2). Requires the
+     * building's portal cache; the floor data is already loaded by the caller.
+     */
+    async function appendSameFloorMatrices(b, blocks) {
+      const byFloorId = new Map(blocks.map((blk) => [blk.floorId, blk]));
+      const floors = [];
+      for (const f of b.floors) {
+        const blk = byFloorId.get(f.floorId);
+        if (!blk) continue;
+        const data = await loadFloorData(b, f);
+        if (!data) continue;
+        const toLL = makeToLL(b, f);
+        const { lines, doors } = navGraphInputs(b, f, data, toLL);
+        const decoded = decodeFloor({ ...blk.meta, floorId: f.floorId }, blk.block);
+        const navGraph = graphFromState(floorGraphState(decoded));
+        if (!f.portals) ensurePortals(b, f, data);
+        const portals = f.portals ? portalsFromCache(f.portals, toLL)
+          : extractPortals(data.shapes, toLL);
+        const doorList = f.exits?.length ? f.exits : portals.exits;
+        const exits = doorList.map((e, i) => ({
+          id: e.id ?? `exits-${i}`,
+          ll: toLL(e.dxf[0], e.dxf[1]),
+          dxf: e.dxf,
+        }));
+        const skybridges = (f.skybridges ?? []).map((e, i) => ({
+          id: e.id ?? `bridge-${i}`,
+          ll: toLL(e.dxf[0], e.dxf[1]),
+          dxf: e.dxf,
+          to: e.to ?? null,
+          toFloor: e.toFloor ?? null,
+        }));
+        floors.push({
+          floorId: f.floorId,
+          navGraph,
+          obstacleLines: lines,
+          doorPoints: doors,
+          doorways: doorwaysFromShapes(data.shapes, toLL),
+          elevators: portals.elevators ?? [],
+          stairs: portals.stairs ?? [],
+          exits,
+          skybridges,
+        });
+      }
+      if (!floors.length) return;
+      const building = { id: b.id, groundFloor: b.groundFloor, floors };
+      const mats = computeSameFloorMatrices([building]);
+      for (const f of floors) {
+        const sf = mats.get(f);
+        const blk = byFloorId.get(f.floorId);
+        if (!sf || !blk) continue;
+        const enc = appendSameFloor(blk.block, blk.meta, sf);
+        blk.block = enc.block;
+        blk.meta = enc.meta;
+      }
     }
 
     async function generateBuildingBundle(b) {
@@ -2511,6 +2592,15 @@
         worker?.terminate();
       }
 
+      // Precompute the same-floor macro-node distance matrices and append them
+      // to each floor block (bundle v2). Without them the app runs one Dijkstra
+      // per macro node at route time (~6 s across the campus). Failure here
+      // must not lose the bundle: leave the blocks as v1 data instead.
+      try {
+        await appendSameFloorMatrices(b, blocks);
+      } catch (err) {
+        console.warn(`same-floor matrices failed for ${b.id}:`, err);
+      }
       const raw = encodeBundleFromBlocks({ buildingId: b.id, floors: blocks });
       const gz = await gzipBytes(raw);
       b.graphFingerprint = graphFingerprint(b.floors.map((f) => ({ floorId: f.floorId, hash: f.graphHash })));
@@ -2810,7 +2900,7 @@
         generatedOsmJson = null;
       }
       try {
-        const res = await fetch(`/osm-paths.json?t=${Date.now()}`, { cache: 'no-store' });
+        const res = await fetch(`./osm-paths.json?t=${Date.now()}`, { cache: 'no-store' });
         if (res.ok) {
           const cache = await res.json();
           if (bboxCovers(cache.bbox, required)) {
@@ -2892,6 +2982,7 @@
         const osmJson = await getOsmPathsForDeploy();
         osmCacheBBox = null;   // refresh status after the download
         refreshOsmStatus();
+        normalizeRelativeUrls(config);
         const configJson = new TextEncoder().encode(JSON.stringify(config, null, 2) + '\n');
         const manifest = {
           generatedAt: new Date().toISOString(),
@@ -3030,6 +3121,7 @@
       status('collecting portals...');
       await ensureAllPortals();
       persist();
+      normalizeRelativeUrls(config);
       const blob = new Blob([JSON.stringify(config, null, 2) + '\n'], { type: 'application/json' });
       const a = document.createElement('a');
       a.href = URL.createObjectURL(blob);

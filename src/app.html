@@ -14,12 +14,12 @@
   <!-- Start the critical downloads while the HTML is still parsing: the
        MapLibre bundle is the module graph's first import, and both JSONs are
        fetched at boot. Floor JSONs are prefetched in parallel by the script. -->
-  <link rel="modulepreload" href="/maplibre-gl.mjs" />
-  <link rel="modulepreload" href="/maplibre-gl-shared.mjs" />
-  <link rel="modulepreload" href="/maplibre-gl-worker.mjs" />
-  <link rel="preload" as="fetch" href="/buildings-config.json" crossorigin />
-  <link rel="preload" as="fetch" href="/osm-paths.json" crossorigin />
-  <link rel="icon" type="image/x-icon" href="/nav-logo.svg" />
+  <link rel="modulepreload" href="./maplibre-gl.mjs" />
+  <link rel="modulepreload" href="./maplibre-gl-shared.mjs" />
+  <link rel="modulepreload" href="./maplibre-gl-worker.mjs" />
+  <link rel="preload" as="fetch" href="./buildings-config.json" crossorigin />
+  <link rel="preload" as="fetch" href="./osm-paths.json" crossorigin />
+  <link rel="icon" type="image/x-icon" href="./nav-logo.svg" />
   
   <style>
     :root {
@@ -1859,7 +1859,7 @@
     // and its automatic prompts (tour, calibration) are switched off here.
     const MINIMAL_NAV = true;
 
-    import * as maplibregl from '/maplibre-gl.mjs';
+    import * as maplibregl from './maplibre-gl.mjs';
     import { buildGraph, graphFromState } from './navgraph.mjs';
     import { decodeBundle } from './navgraph-codec.mjs';
     import { gunzipBytes } from './navgraph-codec-io.mjs';
@@ -1885,7 +1885,7 @@
     const SUGGEST_MIN_CHARS = 2;
     const suggestQueryReady = (q) =>
       normName(q).replace(/\s/g, "").length >= SUGGEST_MIN_CHARS;
-    maplibregl.setWorkerUrl('/maplibre-gl-worker.mjs');
+    maplibregl.setWorkerUrl('./maplibre-gl-worker.mjs');
     
     // Protocol registration
     const protocol = new pmtiles.Protocol({ metadata: true });
@@ -1898,7 +1898,7 @@
       zoom: 17,
       center: [-149.832240, 61.189856],
       pitch: 0,
-      style: 'https://uaa-campus-map.net/style.json',
+      style: './style.json',
       touchZoomRotate: true,
       dragPan: true,
       dragRotate: false,
@@ -6382,16 +6382,16 @@
     // One entry per building; floors are listed underneath.
     // Protomaps (OpenStreetMap) archive the basemap style points at; osm.mjs
     // reads its `roads` layer for walkway geometry around the buildings.
-    const OSM_ARCHIVE_URL = 'https://uaa-campus-map.net/scak.pmtiles';
+    const OSM_ARCHIVE_URL = './scak.pmtiles';
     // Extra metres of road network fetched past the outermost building portal.
     const OSM_BBOX_PAD_M = 200;
 
     // Building registrations live in buildings-config.json (repo root),
     // produced by import.html. Edit registrations there, not here.
-    const buildingsConfig = await (await fetch('/buildings-config.json')).json();
+    const buildingsConfig = await (await fetch('./buildings-config.json')).json();
     // Place nicknames (places.json, produced by places.html). Optional,
     // unlike the config: a missing or broken file only means no nicknames.
-    const placesPromise = fetch('/places.json')
+    const placesPromise = fetch('./places.json')
       .then((res) => (res.ok ? res.json() : []))
       .then((list) => (Array.isArray(list) ? list : []))
       .catch(() => []);
@@ -6482,7 +6482,7 @@
     async function loadCachedOsm(bbox) {
       if (!bbox) return null;
       try {
-        const res = await fetch('/osm-paths.json');
+        const res = await fetch('./osm-paths.json');
         if (!res.ok) return null;
         const cache = await res.json();
         const c = cache.bbox;
@@ -6531,7 +6531,7 @@
     // failure (unsupported, not deployed, crash, or hang) falls back to a
     // synchronous `buildGraph`, so boot never depends on the worker.
     const navWorker = (() => {
-      try { return new Worker('/navgraph-worker.mjs', { type: 'module' }); }
+      try { return new Worker('./navgraph-worker.mjs', { type: 'module' }); }
       catch { return null; }
     })();
     let navSeq = 0;
@@ -6648,6 +6648,9 @@
         wallFC: wallFeatureCollection,
         labelFC: { type: 'FeatureCollection', features: roomLabels },
         navGraph,
+        // Precomputed same-floor macro-node distance matrix from a v2 bundle.
+        // null for v1 bundles, in which case buildCampusRouter computes it.
+        sameFloor: bundleOk ? (bundleFloor.sameFloor ?? null) : null,
         // lon/lat wall segments: the router keeps outdoor path edges out of
         // the building footprint with these.
         obstacleLines: lines,

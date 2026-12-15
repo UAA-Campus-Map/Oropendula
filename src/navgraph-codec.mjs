@@ -29,7 +29,12 @@
 
 const MAGIC = [0x4e, 0x47, 0x42, 0x31]; // "NGB1"
 export const FORMAT = 'oropendula-navgraph';
-export const VERSION = 1;
+export const VERSION = 2;
+/** Versions this decoder accepts (v2 adds optional precomputed same-floor matrices). */
+export const SUPPORTED_VERSIONS = [1, 2];
+/** Same-floor matrix values are hundredths of a second (0.01 s precision). */
+export const SAME_FLOOR_SCALE = 100;
+export const SAME_FLOOR_UNREACHABLE = 0xffff;
 
 const ALIGN4 = (n) => (n + 3) & ~3;
 const ALIGN8 = (n) => (n + 7) & ~7;
@@ -84,7 +89,7 @@ function stateScale(state) {
  * @param {{sourceHash?: string}} [opts]
  * @returns {{block: Uint8Array, meta: object}}
  */
-export function encodeFloorBlock(state, { sourceHash = null } = {}) {
+export function encodeFloorBlock(state, { sourceHash = null, sameFloor = null } = {}) {
   assertLittleEndian();
   if (!state || !Array.isArray(state.nodes) || !Array.isArray(state.adj)) {
     throw new Error('navgraph-codec: state must contain nodes[] and adj[]');
@@ -179,7 +184,36 @@ export function encodeFloorBlock(state, { sourceHash = null } = {}) {
   const neighboursBytes = edgeCount * 4;
   const valuesBytes = runs;
   const lengthsOffset = ALIGN4(nodesBytes + offsetsBytes + neighboursBytes + valuesBytes);
-  const blockLength = ALIGN8(lengthsOffset + runs * 4);
+  const baseLength = ALIGN8(lengthsOffset + runs * 4);
+
+  // Optional precomputed same-floor matrix: dense upper triangle of Uint16
+  // hundredths of a second, appended after the aligned base block.
+  let sfData = null, sfMeta = null, sfLength = 0;
+  if (sameFloor) {
+    const sn = sameFloor.n;
+    assertInteger(sn, 'sameFloor node count', { max: 0xffff });
+    if (!Array.isArray(sameFloor.descriptors) || sameFloor.descriptors.length !== sn) {
+      throw new Error('navgraph-codec: sameFloor descriptors must have n entries');
+    }
+    const cells = sn * (sn - 1) / 2;
+    sfLength = cells * 2;
+    sfData = new Uint16Array(cells).fill(SAME_FLOOR_UNREACHABLE);
+    const scale = SAME_FLOOR_SCALE;
+    for (const [a, b, sec] of sameFloor.edges) {
+      if (!(a >= 0 && a < sn && b > a && b < sn)) {
+        throw new Error('navgraph-codec: sameFloor edge out of range');
+      }
+      if (!Number.isFinite(sec) || sec < 0) {
+        throw new Error('navgraph-codec: invalid sameFloor seconds');
+      }
+      const v = Math.min(SAME_FLOOR_UNREACHABLE - 1, Math.max(1, Math.round(sec * scale)));
+      // Upper-triangle index: row a has (sn-1-a) entries, preceded by a*(2*n-a-1)/2.
+      const idx = (a * (2 * sn - a - 1)) / 2 + (b - a - 1);
+      sfData[idx] = v;
+    }
+    sfMeta = { n: sn, descriptors: sameFloor.descriptors, edges: sameFloor.edges.length };
+  }
+  const blockLength = baseLength + sfLength;
 
   const block = new Uint8Array(blockLength);
   new Float64Array(block.buffer, 0, n * 2).set(nodeValues);
@@ -187,6 +221,7 @@ export function encodeFloorBlock(state, { sourceHash = null } = {}) {
   new Uint32Array(block.buffer, nodesBytes + offsetsBytes, edgeCount).set(neighbours);
   block.set(values, nodesBytes + offsetsBytes + neighboursBytes);
   new Uint32Array(block.buffer, lengthsOffset, runs).set(lengths);
+  if (sfData) new Uint16Array(block.buffer, baseLength, sfData.length).set(sfData);
 
   const origin = stateOrigin(state);
   const scale = stateScale(state);
@@ -205,8 +240,55 @@ export function encodeFloorBlock(state, { sourceHash = null } = {}) {
     W: state.W,
     H: state.H,
     length: blockLength,
+    ...(sfMeta ? { sameFloor: sfMeta, sameFloorLength: sfLength } : {}),
   };
   return { block, meta };
+}
+
+/**
+ * Append a precomputed same-floor matrix to an already-encoded floor block.
+ * Used by the import tool, where floor blocks come from the bundle worker
+ * without matrix data and the matrix is computed afterward (it needs the
+ * whole building's connector matching).
+ *
+ * @param {Uint8Array} block - output of encodeFloorBlock()
+ * @param {object} meta - matching metadata object (not mutated)
+ * @param {{n:number, descriptors:object[], edges:Array<[number,number,number]>}} sameFloor
+ * @returns {{block: Uint8Array, meta: object}}
+ */
+export function appendSameFloor(block, meta, sameFloor) {
+  assertLittleEndian();
+  const base = asUint8(block);
+  if (meta?.sameFloor) throw new Error('navgraph-codec: floor already has a sameFloor matrix');
+  const sn = assertInteger(sameFloor?.n, 'sameFloor node count', { max: 0xffff });
+  if (!Array.isArray(sameFloor.descriptors) || sameFloor.descriptors.length !== sn) {
+    throw new Error('navgraph-codec: sameFloor descriptors must have n entries');
+  }
+  const cells = (sn * (sn - 1)) / 2;
+  const sfLength = cells * 2;
+  const out = new Uint8Array(base.byteLength + sfLength);
+  out.set(base, 0);
+  const sfData = new Uint16Array(out.buffer, base.byteLength, cells);
+  sfData.fill(SAME_FLOOR_UNREACHABLE);
+  for (const [a, b, sec] of sameFloor.edges) {
+    if (!(a >= 0 && a < sn && b > a && b < sn)) {
+      throw new Error('navgraph-codec: sameFloor edge out of range');
+    }
+    if (!Number.isFinite(sec) || sec < 0) {
+      throw new Error('navgraph-codec: invalid sameFloor seconds');
+    }
+    const v = Math.min(SAME_FLOOR_UNREACHABLE - 1, Math.max(1, Math.round(sec * SAME_FLOOR_SCALE)));
+    sfData[(a * (2 * sn - a - 1)) / 2 + (b - a - 1)] = v;
+  }
+  return {
+    block: out,
+    meta: {
+      ...meta,
+      length: out.byteLength,
+      sameFloor: { n: sn, descriptors: sameFloor.descriptors, edges: sameFloor.edges.length },
+      sameFloorLength: sfLength,
+    },
+  };
 }
 
 /**
@@ -301,7 +383,7 @@ function readHeader(bytes) {
     throw new Error(`navgraph-codec: invalid header JSON: ${err.message || err}`);
   }
   if (header?.format !== FORMAT) throw new Error('navgraph-codec: unsupported bundle format');
-  if (header?.version !== VERSION) {
+  if (!SUPPORTED_VERSIONS.includes(header?.version)) {
     throw new Error(`navgraph-codec: unsupported bundle version ${header?.version}`);
   }
   if (typeof header.building !== 'string' || !header.building) {
@@ -392,6 +474,28 @@ export function decodeFloor(meta, block) {
   for (let i = 0; i < n; i++) nodes[i] = [nodesFlat[2 * i], nodesFlat[2 * i + 1]];
   const origin = { lon: meta.origin[0], lat: meta.origin[1] };
   const scale = { lon: meta.scale[0], lat: meta.scale[1] };
+  // Optional precomputed same-floor macro-node distance matrix (v2 bundles).
+  // Stored as a dense upper triangle of Uint16 hundredths of a second after
+  // the base block; 0xffff means unreachable.
+  let sameFloor = null;
+  if (meta?.sameFloor) {
+    const sn = assertInteger(meta.sameFloor.n, 'sameFloor node count');
+    const descriptors = meta.sameFloor.descriptors;
+    if (!Array.isArray(descriptors) || descriptors.length !== sn) {
+      throw new Error('navgraph-codec: invalid sameFloor descriptors');
+    }
+    const cells = sn * (sn - 1) / 2;
+    const sfLen = assertInteger(meta.sameFloorLength, 'sameFloor length');
+    if (sfLen !== cells * 2) {
+      throw new Error('navgraph-codec: invalid sameFloor block length');
+    }
+    if (u8.byteLength < needed + sfLen) {
+      throw new Error('navgraph-codec: floor block is truncated (sameFloor)');
+    }
+    // needed is 8-byte aligned, so the Uint16 view is aligned.
+    const data = new Uint16Array(u8.buffer, u8.byteOffset + needed, cells);
+    sameFloor = { n: sn, descriptors, data };
+  }
   return {
     floorId: meta.floorId,
     sourceHash: meta.sourceHash ?? null,
@@ -405,6 +509,7 @@ export function decodeFloor(meta, block) {
     blocked,
     adjOffsets: offsets,
     adjNeighbors: neighbours,
+    sameFloor,
     stats: {
       cells: W * H,
       nodes: n,
