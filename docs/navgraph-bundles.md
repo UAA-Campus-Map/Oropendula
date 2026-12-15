@@ -321,7 +321,7 @@ Returns a state-shaped object with:
   blocked,           // Uint8Array(W * H)
   adjOffsets,        // Uint32Array(n + 1)
   adjNeighbors,      // Uint32Array(E)
-  stats              // cells/nodes/edges/blockedPercent
+  stats              // cells/nodes/edges
 }
 ```
 

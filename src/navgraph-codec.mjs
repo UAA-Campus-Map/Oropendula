@@ -514,7 +514,6 @@ export function decodeFloor(meta, block) {
       cells: W * H,
       nodes: n,
       edges: edgeCount,
-      blockedPercent: +(100 * blocked.reduce((a, v) => a + v, 0) / blocked.length).toFixed(1),
     },
   };
 }

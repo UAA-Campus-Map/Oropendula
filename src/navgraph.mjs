@@ -325,14 +325,12 @@ export function buildGraphState(walls, doors = [], { passages: buildPassagesEnab
   }
 
   // Build statistics
-  const blockedCount = blocked.reduce((a, v) => a + v, 0);
   const totalCells = W * H;
   const edgeCount = adj.reduce((a, l) => a + l.length, 0) / 2; // undirected edges
   const stats = {
     cells: totalCells,
     nodes: nodes.length,
     edges: edgeCount,
-    blockedPercent: +(100 * blockedCount / totalCells).toFixed(1),
     buildMs: +(performance.now() - t0).toFixed(0),
     rasterHoles: `${missed}/${sampled}`,
   };
