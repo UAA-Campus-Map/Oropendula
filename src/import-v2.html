@@ -2982,25 +2982,45 @@
         if (!config.length) { status('no buildings to generate'); return; }
         setGraphBusy(true);
         let ok = 0, failed = 0;
+        const files = [];
+        const failures = [];
         try {
           for (const b of config) {
+            status(`building navgraph ${b.id} (${ok + failed + 1}/${config.length})...`);
             try {
-              await downloadBuildingGraph(b);
+              const out = await generateBuildingBundle(b);
+              files.push({name: out.filename, data: out.gz, compress: false});
+              b.graphUrl = '/' + out.filename;
               ok++;
             } catch (err) {
               failed++;
+              failures.push(`${b.id}: ${err.message || err}`);
               console.warn(`navgraph bundle failed for ${b.id}:`, err);
               status(`navgraph ${b.id} failed: ${err.message || err}`);
             }
-            // Browsers may block several automatic downloads; this gives each
-            // one a separate turn and lets the user grant permission.
-            await new Promise((r) => setTimeout(r, 350));
+            // Let the status paint between heavy floors/buildings.
+            await new Promise((r) => setTimeout(r, 0));
+          }
+          if (files.length) {
+            persist();
+            refresh();
+            const manifest = {
+              generatedAt: new Date().toISOString(),
+              bundles: files.map((f) => ({file: f.name})),
+              failed: failures,
+            };
+            const manifestJson = new TextEncoder().encode(JSON.stringify(manifest, null, 2) + '\n');
+            const zip = await makeZip([
+              ...files,
+              {name: 'manifest.json', data: manifestJson, compress: true},
+            ]);
+            downloadBytes(zip, `oropendula-navgraphs-${deployStamp()}.zip`, 'application/zip');
           }
         } finally {
           setGraphBusy(false);
         }
-        status(`navgraph bundles: ${ok} downloaded, ${failed} failed` +
-          (failed ? ' - check the status for the first error' : ''));
+        status(`navgraph bundles: ${ok} in zip, ${failed} failed` +
+          (failed ? ` (${failures.slice(0, 3).join('; ')}${failures.length > 3 ? '...' : ''})` : ''));
       });
     }
 
