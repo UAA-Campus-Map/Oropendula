@@ -9,7 +9,6 @@
   <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@6.9.0/dist/maplibre-gl.css" />
   
   <script src="https://unpkg.com/pmtiles@4.5.0/dist/pmtiles.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/@turf/turf@7/turf.min.js"></script>
 
   <!-- Start the critical downloads while the HTML is still parsing: the
        MapLibre bundle is the module graph's first import, and both JSONs are
@@ -17,6 +16,26 @@
   <link rel="modulepreload" href="./maplibre-gl.mjs" />
   <link rel="modulepreload" href="./maplibre-gl-shared.mjs" />
   <link rel="modulepreload" href="./maplibre-gl-worker.mjs" />
+  <link rel="modulepreload" href="./navgraph.mjs" />
+  <link rel="modulepreload" href="./navgraph-codec.mjs" />
+  <link rel="modulepreload" href="./navgraph-codec-io.mjs" />
+  <link rel="modulepreload" href="./navgraph-bundle-runtime.mjs" />
+  <link rel="modulepreload" href="./campus.mjs" />
+  <link rel="modulepreload" href="./navgraph-source.mjs" />
+  <link rel="modulepreload" href="./doorways.mjs" />
+  <link rel="modulepreload" href="./floors.mjs" />
+  <link rel="modulepreload" href="./osm.mjs" />
+  <link rel="modulepreload" href="./geo.mjs" />
+  <link rel="modulepreload" href="./motion.mjs" />
+  <link rel="modulepreload" href="./magnetometer.mjs" />
+  <link rel="modulepreload" href="./autocal.mjs" />
+  <link rel="modulepreload" href="./anchorcal.mjs" />
+  <link rel="modulepreload" href="./locate.mjs" />
+  <link rel="modulepreload" href="./headingfield.mjs" />
+  <link rel="modulepreload" href="./arbiter.mjs" />
+  <link rel="modulepreload" href="./places.mjs" />
+  <link rel="modulepreload" href="./roompin.mjs" />
+  <link rel="modulepreload" href="./watershed.mjs" />
   <link rel="preload" as="fetch" href="./buildings-config.json" crossorigin />
   <link rel="preload" as="fetch" href="./osm-paths.json" crossorigin />
   <link rel="icon" type="image/x-icon" href="./nav-logo.svg" />
@@ -5736,9 +5755,11 @@
       try {
         ensureAccuracyLayer();
         const radius = Math.max(ACCURACY_MIN_M, Math.min(radiusM, ACCURACY_MAX_M));
-        const disc = turf.circle([est.lon, est.lat], radius, { steps: 48, units: 'meters' });
+        const ring = discRing([est.lon, est.lat], radius, 48);
         map.getSource('location-radius')?.setData({
-          type: 'FeatureCollection', features: [disc],
+          type: 'FeatureCollection',
+          features: [{ type: 'Feature', properties: {},
+            geometry: { type: 'Polygon', coordinates: [ring] } }],
         });
         const vis = is3D ? 'none' : 'visible';
         for (const id of ['location-radius', 'location-radius-outline']) {
@@ -5762,7 +5783,7 @@
       // 3D: the same estimate as a blocky avatar extrusion on the selected
       // floor (DOM markers cannot be lifted). 2D keeps the DOM pin and the
       // flat heading/particle layers. Only build the 3D geometry when in 3D -
-      // it rebuilds polygons + a turf.circle every step.
+      // it rebuilds polygons + an accuracy disc every step.
       if (is3D) {
         ensureLive3D();
         if (map.getSource('campus-3d-live')) {
@@ -5878,11 +5899,10 @@
       }
       const discRadiusM = Number.isFinite(est.spreadM) ? est.spreadM : est.accuracyM;
       if (discRadiusM >= AVATAR_DISC_MIN_ACC_M) {
-        const disc = turf.circle(ll, Math.min(discRadiusM, AVATAR_DISC_MAX_M),
-          { steps: 48, units: 'meters' });
         parts.push({
           kind: 'accuracy', color: AVATAR_COLOR,
-          ring: disc.geometry.coordinates[0], low: 0.02, high: 0.12,
+          ring: discRing(ll, Math.min(discRadiusM, AVATAR_DISC_MAX_M), 48),
+          low: 0.02, high: 0.12,
         });
       }
       return {
@@ -5964,7 +5984,7 @@
 
     /** Re-place the avatar after a floor change (no new estimate needed). */
     function refreshLive3D() {
-      // The avatar is a 3D-only extrusion; computing it (polygons + turf.circle)
+      // The avatar is a 3D-only extrusion; computing it (polygons + accuracy disc)
       // in 2D uploaded to a hidden layer - skip it entirely off-mode.
       if (!is3D) return;
       if (currentEstimate && map.getSource('campus-3d-live')) {
@@ -6137,10 +6157,10 @@
         map.removeSource('location-heading');
       }
 
-      headingIndicator = turf.lineString([
-        [0, 0],
-        [0, 1],
-      ]);
+      headingIndicator = {
+        type: 'Feature', properties: {},
+        geometry: { type: 'LineString', coordinates: [[0, 0], [0, 1]] },
+      };
       map.addSource('location-heading', {
         type: 'geojson',
         data: headingIndicator,
@@ -6224,7 +6244,7 @@
     function followCameraCenter(ll) {
       // Look-ahead is a 3D concept (the camera faces the heading); 2D centres
       // the walker exactly. No heading yet -> exact centre either way. Plain
-      // trig (not turf) - this runs every animation frame.
+      // trig - this runs every animation frame.
       if (!is3D || lastHeadingDeg == null) return ll;
       const mpd = metresPerDegree(ll[1]);
       const br = lastHeadingDeg * Math.PI / 180;
@@ -6584,7 +6604,13 @@
       // Physical doorways for Room Pin and interior-door blocking. This is
       // separate from `doorPoints` (leaf midpoints) used by the navGraph.
       const doorways = doorwaysFromShapes(data.shapes, toLL);
-      const wallFeatureCollection = turf.lineStrings(lines);
+      const wallFeatureCollection = {
+        type: 'FeatureCollection',
+        features: lines.map((line) => ({
+          type: 'Feature', properties: {},
+          geometry: { type: 'LineString', coordinates: line },
+        })),
+      };
 
       // Room-number labels: ONE array feeds both the displayed symbol layer
       // (created when the floor is first shown) and the search index, so the
