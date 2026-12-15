@@ -1,0 +1,709 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>Floor JSON viewer</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@6.9.0/dist/maplibre-gl.css" />
+  <script src="https://unpkg.com/pmtiles@4.5.0/dist/pmtiles.js"></script>
+  <style>
+    * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; }
+    html, body { margin: 0; height: 100%; }
+    #map { position: absolute; inset: 0; }
+    #panel {
+      position: absolute; top: 12px; left: 12px; width: 320px; max-height: calc(100% - 24px);
+      overflow: auto; background: rgba(255,255,255,.96); border-radius: 10px; padding: 14px;
+      box-shadow: 0 2px 14px rgba(0,0,0,.25); font-size: 13px;
+    }
+    #panel h1 { font-size: 15px; margin: 0 0 10px; }
+    #panel h2 { font-size: 13px; margin: 14px 0 6px; }
+    #panel label { display: block; margin: 6px 0; }
+    #panel input[type=text], #panel input[type=number], #panel select, #panel input[type=file] {
+      width: 100%; margin-top: 2px; padding: 4px; font-size: 12px;
+    }
+    #panel .row { display: flex; gap: 6px; margin: 8px 0; }
+    #panel .row > * { flex: 1; }
+    #panel button {
+      border: 1px solid #bbbbbb; border-radius: 6px; background: #ffffff;
+      color: #333333; padding: 6px; font-size: 12px; cursor: pointer;
+    }
+    #panel button:disabled { opacity: 0.45; cursor: default; }
+    #panel button.active { background: #2980b9; border-color: #2980b9; color: #ffffff; }
+    #drop {
+      border: 2px dashed #999; border-radius: 8px; padding: 14px; text-align: center;
+      color: #666; margin: 8px 0;
+    }
+    #drop.over { border-color: #2980b9; background: #eaf4fb; }
+    #status { margin-top: 16px; padding-top: 4px; color: #555; white-space: pre-wrap; }
+    .hint { color: #888; font-size: 11px; margin: 8px 0 0; }
+    hr { border: none; border-top: 1px solid #ddd; margin: 12px 0; }
+
+    /* metadata table */
+    #meta-table { width: 100%; border-collapse: collapse; font-size: 11px; }
+    #meta-table td { padding: 2px 4px; border-bottom: 1px dashed #eee; vertical-align: top; word-break: break-word; }
+    #meta-table td.k { color: #666; width: 42%; }
+    #meta-table td.v { color: #222; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+
+    /* layer list */
+    .layer-row {
+      display: flex; align-items: center; gap: 6px; padding: 2px 0;
+      font-size: 11px; border-bottom: 1px dashed #f0f0f0;
+    }
+    .layer-row input { margin: 0; }
+    .layer-row .sw {
+      flex: none; width: 10px; height: 10px; border-radius: 2px;
+      border: 1px solid rgba(0,0,0,.25);
+    }
+    .layer-row .nm { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .layer-row .ct { color: #888; font-variant-numeric: tabular-nums; }
+    #layer-list { max-height: 40vh; overflow: auto; margin: 6px 0; }
+  </style>
+</head>
+<body>
+  <div id="map"></div>
+  <div id="panel">
+    <h1>Floor JSON viewer</h1>
+    <div id="drop">Drop a floor JSON here<br>(or use the picker)</div>
+    <input type="file" id="file" accept=".json,application/json" multiple />
+    <label>Building <select id="building"></select></label>
+    <label>Floor <select id="floor"></select></label>
+    <div class="row">
+      <button id="fitBtn" title="Zoom the map to the plan">fit</button>
+      <button id="clearBtn" title="Forget any dropped file">clear</button>
+    </div>
+    <div class="row">
+      <button id="exportBtn" title="Download this floor JSON with stroke removed">export</button>
+      <button id="exportAllBtn" title="Download every floor JSON (stroke removed) as a zip, plus buildings-config.json">export all json</button>
+    </div>
+
+    <h2>Layers <span id="layer-count"></span></h2>
+    <div class="row">
+      <button id="allBtn">all</button>
+      <button id="noneBtn">none</button>
+    </div>
+    <div id="layer-list"></div>
+
+    <h2>File data</h2>
+    <table id="meta-table"></table>
+    <div id="status"></div>
+  </div>
+
+  <script>
+    const showViewerError = (msg) => {
+      const el = document.getElementById('status');
+      if (el) el.textContent = `JS error: ${msg}`;
+      console.error(msg);
+    };
+    window.addEventListener('error', (e) => showViewerError(e.message || String(e.error || e)));
+    window.addEventListener('unhandledrejection', (e) =>
+      showViewerError(e.reason?.message || String(e.reason || e)));
+  </script>
+  <script type="module">
+    import * as maplibregl from './maplibre-gl.mjs';
+    import { makeToLL } from './geo.mjs';
+    import { makeZip } from './zip.mjs';
+
+    maplibregl.setWorkerUrl('./maplibre-gl-worker.mjs');
+    const protocol = new pmtiles.Protocol({ metadata: true });
+    maplibregl.addProtocol('pmtiles', protocol.tile);
+
+    const FIT_PADDING = { left: 348, top: 40, right: 40, bottom: 40 };
+    const $ = id => document.getElementById(id);
+    const map = new maplibregl.Map({
+      container: 'map',
+      zoom: 18,
+      center: [-149.832240, 61.189856],
+      style: './style.json',
+    });
+
+    // --- state -------------------------------------------------------------
+    let config = [];
+    const floorCache = new Map();   // url -> parsed JSON
+    let current = null;             // { building, floor, data, toLL, source }
+    let fileData = null;            // parsed JSON from a dropped/picked file
+    let fileText = '';              // its raw text
+    let mapReady = false;
+    let layerCounts = new Map();    // layer -> { shapes, labels }
+
+    const status = msg => { $('status').textContent = msg; };
+
+    // --- map plumbing ------------------------------------------------------
+    const empty = { type: 'FeatureCollection', features: [] };
+    map.on('load', () => {
+      map.addSource('fj-shapes', { type: 'geojson', data: empty });
+      map.addLayer({
+        id: 'fj-shapes', type: 'line', source: 'fj-shapes',
+        layout: { 'line-cap': 'round', 'line-join': 'round' },
+        paint: { 'line-color': '#000000', 'line-width': 1.4 },
+      });
+      map.addSource('fj-labels', { type: 'geojson', data: empty });
+      map.addLayer({
+        id: 'fj-labels', type: 'symbol', source: 'fj-labels',
+        layout: {
+          'text-field': ['get', 't'],
+          'text-size': ['get', 's'],
+          'text-font': ['Noto Sans Medium'],
+          'text-allow-overlap': true,
+          'text-ignore-placement': true,
+        },
+        paint: {
+          'text-color': '#1a5276',
+          'text-halo-color': '#ffffff',
+          'text-halo-width': 1,
+        },
+      });
+
+      map.on('click', 'fj-shapes', (e) => {
+        const f = e.features?.[0];
+        if (!f) return;
+        const p = f.properties || {};
+        new maplibregl.Popup()
+          .setLngLat(e.lngLat)
+          .setHTML(`<b>${escapeHtml(p.l ?? '')}</b><br>` +
+            `${escapeHtml(p.op ?? '')}` +
+            (p.bb ? `<br>bbox ${escapeHtml(p.bb)}` : ''))
+          .addTo(map);
+      });
+      map.on('mouseenter', 'fj-shapes', () => { map.getCanvas().style.cursor = 'pointer'; });
+      map.on('mouseleave', 'fj-shapes', () => { map.getCanvas().style.cursor = ''; });
+
+      mapReady = true;
+      renderCurrent();
+    });
+
+    function escapeHtml(s) {
+      return String(s).replace(/[&<>"']/g, ch => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
+      }[ch]));
+    }
+    function setData(id, fc) {
+      const src = map.getSource(id);
+      if (src) src.setData(fc);
+    }
+
+    // --- geometry ----------------------------------------------------------
+    const DEG = Math.PI / 180;
+    /** Flatten one item to an array of DXF [x,y] points (open polyline). */
+    function itemPoints(item, shapeClosed) {
+      if (!item) return null;
+      if (item.op === 'arc') {
+        const [cx, cy] = item.center ?? [];
+        const r = Number(item.radius) || 0;
+        if (!Number.isFinite(cx) || !Number.isFinite(cy) || !(r > 0)) return null;
+        let span = (Number(item.end_angle) - Number(item.start_angle)) % 360;
+        if (span <= 0) span += 360;               // 0-degree arc = full circle
+        const n = Math.max(4, Math.ceil(span / 10));
+        const pts = [];
+        for (let i = 0; i <= n; i++) {
+          const t = (Number(item.start_angle) + span * i / n) * DEG;
+          pts.push([cx + r * Math.cos(t), cy + r * Math.sin(t)]);
+        }
+        return pts;
+      }
+      if (item.op === 'circle') {
+        const [cx, cy] = item.center ?? [];
+        const r = Number(item.radius) || 0;
+        if (!Number.isFinite(cx) || !Number.isFinite(cy) || !(r > 0)) return null;
+        const n = 48;
+        const pts = [];
+        for (let i = 0; i <= n; i++) {
+          const t = (i / n) * 2 * Math.PI;
+          pts.push([cx + r * Math.cos(t), cy + r * Math.sin(t)]);
+        }
+        return pts;
+      }
+      if (item.op === 'ellipse') {
+        const [cx, cy] = item.center ?? [];
+        const [ax, ay] = item.major_axis ?? [];
+        const ratio = Number(item.ratio) || 1;
+        if (![cx, cy, ax, ay].every(Number.isFinite)) return null;
+        const a = Math.hypot(ax, ay);
+        if (!(a > 0)) return null;
+        const ux = ax / a, uy = ay / a;          // major-axis unit vector
+        const bx = -uy * a * ratio, by = ux * a * ratio;  // minor axis vector
+        const n = 48;
+        const pts = [];
+        for (let i = 0; i <= n; i++) {
+          const t = (i / n) * 2 * Math.PI;
+          const c = Math.cos(t), s = Math.sin(t);
+          pts.push([cx + ax * c + bx * s, cy + ay * c + by * s]);
+        }
+        return pts;
+      }
+      const pts = item.points;
+      if (!Array.isArray(pts) || pts.length < 2) return null;
+      const closed = item.closed ?? shapeClosed;
+      if (closed && pts.length > 2) return [...pts, pts[0]];
+      return pts;
+    }
+
+    /** Build GeoJSON sources + layer list from one floor JSON. */
+    function buildFeatures(data, toLL) {
+      const shapeFeatures = [];
+      const labelFeatures = [];
+      const counts = new Map();   // layer -> { shapes, labels }
+      const ops = new Map();
+      const bump = (layer, kind) => {
+        let c = counts.get(layer);
+        if (!c) counts.set(layer, c = { shapes: 0, labels: 0 });
+        c[kind]++;
+      };
+
+      for (const shape of data.shapes ?? []) {
+        const layer = String(shape.layer ?? '(no layer)');
+        for (const item of shape.items ?? []) {
+          const op = item.op ?? '?';
+          ops.set(op, (ops.get(op) ?? 0) + 1);
+          const pts = itemPoints(item, shape.closed);
+          if (!pts || pts.length < 2) continue;
+          shapeFeatures.push({
+            type: 'Feature',
+            properties: {
+              l: layer, op,
+              bb: Array.isArray(shape.bbox) ? shape.bbox.map(v => Math.round(v * 10) / 10).join(', ') : '',
+            },
+            geometry: { type: 'LineString', coordinates: pts.map(([x, y]) => toLL(x, y)) },
+          });
+        }
+        bump(layer, 'shapes');
+      }
+
+      for (const t of data.text_lines ?? []) {
+        if (!Number.isFinite(t.x) || !Number.isFinite(t.y)) continue;
+        const layer = String(t.layer ?? '(no layer)');
+        labelFeatures.push({
+          type: 'Feature',
+          properties: {
+            l: layer,
+            t: String(t.text ?? ''),
+            // DXF text height is in inches; scale to a readable map label.
+            s: Math.max(6, Math.min(20, Math.round((Number(t.size) || 12) * 0.5))),
+          },
+          geometry: { type: 'Point', coordinates: toLL(t.x, t.y) },
+        });
+        bump(layer, 'labels');
+      }
+      return { shapeFeatures, labelFeatures, counts, ops };
+    }
+
+    let built = null;   // { shapeFeatures, labelFeatures, counts, ops }
+
+    function layerFilter() {
+      const enabled = [...layerCounts.keys()].filter(k => layerVisible.get(k));
+      if (enabled.length === 0) return ['==', 1, 0];
+      if (enabled.length === layerCounts.size) return null;
+      return ['any', ...enabled.map(n => ['==', ['get', 'l'], n])];
+    }
+    const layerVisible = new Map();   // layer -> bool
+
+    function applyLayerFilter() {
+      if (!mapReady) return;
+      const f = layerFilter();
+      for (const id of ['fj-shapes', 'fj-labels']) {
+        if (map.getLayer(id)) map.setFilter(id, f);
+      }
+    }
+
+    function renderLayerList() {
+      const list = $('layer-list');
+      list.replaceChildren();
+      const entries = [...layerCounts.entries()].sort((a, b) => {
+        const na = (a[1].shapes + a[1].labels), nb = (b[1].shapes + b[1].labels);
+        return nb - na || a[0].localeCompare(b[0]);
+      });
+      $('layer-count').textContent = `(${entries.length})`;
+      for (const [name, c] of entries) {
+        const row = document.createElement('label');
+        row.className = 'layer-row';
+        const cb = document.createElement('input');
+        cb.type = 'checkbox';
+        cb.checked = !!layerVisible.get(name);
+        cb.addEventListener('change', () => {
+          layerVisible.set(name, cb.checked);
+          applyLayerFilter();
+        });
+        const sw = document.createElement('span');
+        sw.className = 'sw';
+        sw.style.background = '#000';
+        const nm = document.createElement('span');
+        nm.className = 'nm';
+        nm.textContent = name;
+        nm.title = name;
+        const ct = document.createElement('span');
+        ct.className = 'ct';
+        ct.textContent = c.shapes || c.labels
+          ? [c.shapes ? `${c.shapes}s` : '', c.labels ? `${c.labels}t` : ''].filter(Boolean).join(' ')
+          : '0';
+        row.append(cb, sw, nm, ct);
+        list.append(row);
+      }
+    }
+
+    function renderMeta(data, extra = {}) {
+      const tbl = $('meta-table');
+      tbl.replaceChildren();
+      const rows = [];
+      const summary = v => {
+        if (v === null || v === undefined) return '—';
+        if (Array.isArray(v)) {
+          if (v.length > 12) return `[${v.length} items]`;
+          return JSON.stringify(v);
+        }
+        if (typeof v === 'object') return JSON.stringify(v);
+        return String(v);
+      };
+      const skip = new Set(['shapes', 'text_lines']);
+      for (const [k, v] of Object.entries(data)) {
+        if (skip.has(k)) continue;
+        rows.push([k, summary(v)]);
+      }
+      rows.push(['shapes (actual)', `${data.shapes?.length ?? 0} — ${[...(built?.ops.entries() ?? [])].map(([k, n]) => `${k}:${n}`).join(', ')}`]);
+      rows.push(['text_lines (actual)', `${data.text_lines?.length ?? 0}`]);
+      rows.push(['layers', `${layerCounts.size}`]);
+      if (extra.bytes != null) rows.push(['file size', `${(extra.bytes / 1024).toFixed(1)} KB`]);
+      if (extra.from) rows.push(['loaded from', extra.from]);
+      for (const [k, v] of rows) {
+        const tr = document.createElement('tr');
+        const td1 = document.createElement('td'); td1.className = 'k'; td1.textContent = k;
+        const td2 = document.createElement('td'); td2.className = 'v'; td2.textContent = v;
+        tr.append(td1, td2);
+        tbl.append(tr);
+      }
+    }
+
+    function renderCurrent() {
+      if (!current) return;
+      const data = current.data;
+      const toLL = current.toLL;
+      const builtRes = buildFeatures(data, toLL);
+      built = builtRes;
+
+      layerCounts = new Map();
+      layerVisible.clear();
+      for (const [layer, c] of builtRes.counts) {
+        layerCounts.set(layer, c);
+        layerVisible.set(layer, true);
+      }
+      renderLayerList();
+      renderMeta(data, current.extra ?? {});
+      applyLayerFilter();
+      if (!mapReady) return;
+      setData('fj-shapes', { type: 'FeatureCollection', features: builtRes.shapeFeatures });
+      setData('fj-labels', { type: 'FeatureCollection', features: builtRes.labelFeatures });
+      applyLayerFilter();
+      fitToCurrent();
+      const total = builtRes.shapeFeatures.length;
+      status(`Loaded ${current.label}: ${data.shapes?.length ?? 0} shapes, ` +
+        `${data.text_lines?.length ?? 0} labels, ${layerCounts.size} layers` +
+        (total ? ` (${total} line features)` : ''));
+    }
+
+    function fitToCurrent() {
+      if (!mapReady || !current) return;
+      let minLon = Infinity, maxLon = -Infinity, minLat = Infinity, maxLat = -Infinity;
+      const ext = (coords) => {
+        for (const [lon, lat] of coords) {
+          if (!Number.isFinite(lon) || !Number.isFinite(lat)) continue;
+          if (lon < minLon) minLon = lon;
+          if (lon > maxLon) maxLon = lon;
+          if (lat < minLat) minLat = lat;
+          if (lat > maxLat) maxLat = lat;
+        }
+      };
+      for (const f of built?.shapeFeatures ?? []) ext(f.geometry.coordinates);
+      for (const f of built?.labelFeatures ?? []) ext([f.geometry.coordinates]);
+      if (!isFinite(minLon)) return;
+      const padLon = Math.max((maxLon - minLon) * 0.02, 1e-5);
+      const padLat = Math.max((maxLat - minLat) * 0.02, 1e-5);
+      map.fitBounds(
+        [[minLon - padLon, minLat - padLat], [maxLon + padLon, maxLat + padLat]],
+        { padding: FIT_PADDING, duration: 0 },
+      );
+    }
+
+    // --- loading -----------------------------------------------------------
+    function normalizeRelative(url) { return String(url ?? '').replace(/^\/+/, ''); }
+
+    async function loadConfig() {
+      try {
+        const res = await fetch('./buildings-config.json', { cache: 'no-store' });
+        if (!res.ok) return;
+        config = await res.json();
+      } catch { config = []; }
+      populateSelects();
+    }
+
+    function populateSelects() {
+      const bSel = $('building'), fSel = $('floor');
+      const bIdx = bSel.value === '' ? 0 : +bSel.value;
+      bSel.replaceChildren();
+      config.forEach((b, i) => {
+        const opt = document.createElement('option');
+        opt.value = String(i);
+        opt.textContent = b.sourceId ? `${b.id} (${b.sourceId})` : (b.id ?? b.buildingName ?? `#${i}`);
+        bSel.append(opt);
+      });
+      if (config.length) {
+        bSel.value = String(Math.min(bIdx, config.length - 1));
+        populateFloors();
+      } else {
+        fSel.innerHTML = '';
+      }
+    }
+
+    function populateFloors() {
+      const b = config[+$('building').value];
+      const fSel = $('floor');
+      fSel.innerHTML = (b?.floors ?? []).map((f, i) =>
+        `<option value="${i}">${escapeHtml(f.floorId)}{${escapeHtml(normalizeRelative(f.url))}}</option>`).join('');
+      if (b?.floors?.length) fSel.value = '0';
+    }
+
+    async function loadSelectedFloor() {
+      const b = config[+$('building').value];
+      const f = b?.floors?.[+$('floor').value];
+      if (!b || !f) return;
+      const url = normalizeRelative(f.url);
+      status(`Loading ${url}…`);
+      try {
+        let data = floorCache.get(url);
+        let text = null;
+        if (!data) {
+          const res = await fetch(url);
+          if (!res.ok) throw new Error(`HTTP ${res.status} for ${url}`);
+          text = await res.text();
+          data = JSON.parse(text);
+          floorCache.set(url, data);
+        }
+        fileData = null;
+        fileText = '';
+        current = {
+          label: `${b.id ?? ''} ${f.floorId ?? ''}`.trim(),
+          data,
+          toLL: makeToLL(b, f),
+          floor: f,
+          fileName: floorFileName(f),
+          extra: { bytes: text != null ? text.length : null, from: url },
+        };
+        renderCurrent();
+      } catch (err) {
+        status(`Could not load ${url}: ${err.message || err}`);
+      }
+    }
+
+    /** Placement for a floor JSON with no config entry: synthetic campus point. */
+    function syntheticPlacement(data) {
+      const b = data.building_code ?? data.ID ?? '?';
+      // If the JSON matches a registered building/floor, use its real placement.
+      const building = config.find(bb => bb.id === data.building_code || bb.sourceId === data.ID);
+      const floor = building?.floors?.find(ff => ff.floorId === data.level);
+      if (building && floor) return { building, floor };
+      const placement = {
+        id: b,
+        origin: { lon: -149.832240, lat: 61.189856 },
+        offset: { x: 0, y: 0, rot: 0 },
+      };
+      return { building: placement, floor: {} };
+    }
+
+    async function loadFile(file) {
+      try {
+        const text = await file.text();
+        const data = JSON.parse(text);
+        if (!Array.isArray(data.shapes)) throw new Error('not a floor JSON (no shapes array)');
+        fileData = data;
+        fileText = text;
+        const place = syntheticPlacement(data);
+        current = {
+          label: file.name,
+          data,
+          toLL: makeToLL(place.building, place.floor),
+          fileName: file.name,
+          extra: { bytes: text.length, from: `file: ${file.name}` },
+        };
+        renderCurrent();
+      } catch (err) {
+        status(`✗ ${file.name}: ${err.message || err}`);
+      }
+    }
+
+    // --- wiring ------------------------------------------------------------
+    $('building').addEventListener('change', () => { populateFloors(); loadSelectedFloor(); });
+    $('floor').addEventListener('change', loadSelectedFloor);
+    $('fitBtn').addEventListener('click', fitToCurrent);
+    $('clearBtn').addEventListener('click', () => {
+      fileData = null; fileText = '';
+      if (config.length) loadSelectedFloor();
+      else { current = null; setData('fj-shapes', empty); setData('fj-labels', empty); status('cleared'); }
+    });
+    $('allBtn').addEventListener('click', () => {
+      for (const k of layerCounts.keys()) layerVisible.set(k, true);
+      renderLayerList();
+      applyLayerFilter();
+    });
+    $('noneBtn').addEventListener('click', () => {
+      for (const k of layerCounts.keys()) layerVisible.set(k, false);
+      renderLayerList();
+      applyLayerFilter();
+    });
+    $('file').addEventListener('change', (e) => {
+      const f = e.target.files?.[0];
+      if (f) loadFile(f);
+      e.target.value = '';
+    });
+    const drop = $('drop');
+    for (const ev of ['dragenter', 'dragover']) {
+      drop.addEventListener(ev, (e) => { e.preventDefault(); drop.classList.add('over'); });
+    }
+    for (const ev of ['dragleave', 'drop']) {
+      drop.addEventListener(ev, (e) => { e.preventDefault(); drop.classList.remove('over'); });
+    }
+    drop.addEventListener('drop', (e) => {
+      const f = e.dataTransfer?.files?.[0];
+      if (f) loadFile(f);
+    });
+
+    await loadConfig();
+    if (config.length) await loadSelectedFloor();
+    else status('No buildings-config.json — drop a floor JSON to view it.');
+
+    // --- export ------------------------------------------------------------
+    // ONE shared export pipeline used by both the single-floor export and
+    // "export all json". Every size-reduction tweak goes in one of these two
+    // stages, so both paths (and any future export entry point) always run
+    // exactly the same steps:
+    //   1. prepareFloorForExport(data)  — structural transforms (currently:
+    //      remove the unused per-shape "stroke" RGB tuple)
+    //   2. stringifyExport(value)       — canonical serialization (minified
+    //      JSON.stringify, no indentation)
+    // Layers the production app actually reads. Shared by navGraphInputs /
+    // extractPortals (campus.mjs) / doorways.mjs:
+    //   walls:    wall, walls, window, windows, glass, counters, new-walls
+    //   doors:    door, doors
+    //   portals:  elevator, elevators, stair, stairs
+    //   flood:    panels, partition, partitions
+    // Any other layer (furniture, fixtures, columns, grids, annotations, ...)
+    // is dropped from the export.
+    const PROD_LAYER_WHITELIST = new Set([
+      'wall', 'walls', 'window', 'windows', 'glass', 'counters', 'new-walls',
+      'door', 'doors',
+      'elevator', 'elevators', 'stair', 'stairs',
+      'panels', 'partition', 'partitions',
+    ]);
+    const isProdLayer = (layer) => PROD_LAYER_WHITELIST.has(String(layer ?? '').toLowerCase());
+
+    function prepareFloorForExport(data) {
+      const out = { ...data };
+      out.shapes = (data.shapes ?? [])
+        .filter((shape) => shape && typeof shape === 'object' && isProdLayer(shape.layer))
+        .map((shape) => {
+          const { stroke, ...rest } = shape;
+          return rest;
+        });
+      return out;
+    }
+
+    function stringifyExport(value) {
+      return JSON.stringify(value);
+    }
+
+    /** Floor JSON text exactly as it is exported (both buttons use this). */
+    function exportFloorJson(data) {
+      return stringifyExport(prepareFloorForExport(data));
+    }
+
+    function downloadText(text, filename, type = 'application/json') {
+      const blob = new Blob([text], { type });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = filename;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+    }
+
+    function floorFileName(floor) {
+      const base = String(floor.url ?? '').split('/').pop() || `${floor.floorId}.json`;
+      let name = base;
+      try { name = decodeURIComponent(base); } catch { /* keep encoded */ }
+      return name;
+    }
+
+    function exportCurrent() {
+      if (!current) { status('Nothing to export'); return; }
+      const data = current.data;
+      const fileName = (current.fileName ?? (
+        floorFileName(current.floor) || `${(data.building_code ?? data.ID ?? 'floor')}-${data.level ?? ''}.json`
+      ));
+      const text = exportFloorJson(data);
+      downloadText(text, fileName);
+      status(`Exported ${fileName} (${(text.length / 1024).toFixed(1)} KB, stroke removed, unused layers dropped)`);
+    }
+
+    async function exportAll() {
+      if (!config.length) { status('No buildings-config.json loaded'); return; }
+      $('exportAllBtn').disabled = true;
+      try {
+        const files = [];
+        let ok = 0, failed = 0, totalBytes = 0;
+        for (const b of config) {
+          for (const f of b.floors ?? []) {
+            if (!f.url) continue;
+            const url = normalizeRelative(f.url);
+            status(`Exporting ${url}…`);
+            try {
+              let data = floorCache.get(url);
+              if (!data) {
+                const res = await fetch(url);
+                if (!res.ok) throw new Error(`HTTP ${res.status}`);
+                data = await res.json();
+                floorCache.set(url, data);
+              }
+              const text = exportFloorJson(data);
+              totalBytes += text.length;
+              files.push({ name: floorFileName(f), data: new TextEncoder().encode(text), compress: true });
+              ok++;
+            } catch (err) {
+              failed++;
+              console.warn(`export failed for ${url}:`, err);
+            }
+          }
+        }
+        if (!files.length) { status('No floor JSONs exported'); return; }
+        // buildings-config.json is shipped alongside the floors so the set is
+        // self-contained; its URLs are already relative.
+        files.push({
+          name: 'buildings-config.json',
+          data: new TextEncoder().encode(stringifyExport(config) + '\n'),
+          compress: true,
+        });
+        status(`Building zip (${files.length} files)…`);
+        const zip = await makeZip(files);
+        const d = new Date();
+        const p = (n) => String(n).padStart(2, '0');
+        const stamp = `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}`;
+        downloadText(zip, `oropendula-floors-${stamp}.zip`, 'application/zip');
+        status(`Exported ${ok} floor JSONs (${(totalBytes / 1048576).toFixed(1)} MB text) + buildings-config.json` +
+          (failed ? `, ${failed} failed` : ''));
+      } finally {
+        $('exportAllBtn').disabled = false;
+      }
+    }
+
+    $('exportBtn').addEventListener('click', exportCurrent);
+    $('exportAllBtn').addEventListener('click', exportAll);
+
+    window.floorJsonViewer = {
+      map,
+      get current() { return current; },
+      get config() { return config; },
+      prepareFloorForExport,
+      PROD_LAYER_WHITELIST,
+      isProdLayer,
+      stringifyExport,
+      exportFloorJson,
+      exportCurrent,
+      exportAll,
+    };
+  </script>
+</body>
+</html>

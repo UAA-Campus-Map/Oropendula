@@ -321,6 +321,21 @@ Extraction-Tool `Data Extraction/Floor Data` folder; regenerate it with
 `node gen-floor-catalog.mjs "<Floor Data dir>"`. The page can also read a local
 folder directly (stored in `localStorage`) when the source changes.
 
+## `floorjson.html` — floor JSON viewer & exporter
+
+A read-only visualiser for one raw floor JSON (the shape/label graph the
+extractor produced, before any navGraph or portal processing). Pick a registered
+building and floor or drop any floor JSON; it draws every shape (line, polyline,
+arc, circle, ellipse) in black at the floor's registered placement, shows every
+`text_lines` label, offers a per-layer show/hide checklist, and prints every
+top-level field of the file plus live counts. Two buttons export the JSON
+through a shared size-reduction pipeline — remove the unused per-shape `stroke`
+RGB tuple, drop shapes on layers the production app never reads (the whitelist
+mirrors `isWallLayer`/`isDoorLayer`/`PORTAL_LAYERS`/`FLOOD_NAMES` in
+`campus.mjs`), and minify with no indentation — either the displayed floor or
+the whole campus as one zip (`export all json`, plus `buildings-config.json`).
+See [`floorjson.md`](floorjson.md).
+
 ## `places.html` — the places admin page
 
 Edits `places.json`, the place nicknames the search box understands ("Subway",

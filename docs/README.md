@@ -47,7 +47,8 @@ The runtime pipeline runs **sensors → motion → locate → arbiter → app**:
 | 10 | [align.md](align.md) | `align.mjs` | rigid floor alignment for the import tool |
 | 10a | [floors.md](floors.md) | `floors.mjs` | basement ordering, labels and 3D levels |
 | 11 | [tooling.md](tooling.md) | workers + scripts | `gen-osm`, `gen-navgraphs`, `gen-portals`, `navgraph-worker`, `navgraph-bundle-worker`, `zip`, `basis-worker`, `smoke.mjs` |
-| 12 | [apps.md](apps.md) | HTML entry points | `app.html`, `index.html`, `import.html`, `import-v2.html`, `import-progress.html`, `places.html`, `locate-test.html`, `watershed.html` |
+| 12 | [apps.md](apps.md) | HTML entry points | `app.html`, `index.html`, `import.html`, `import-v2.html`, `import-progress.html`, `floorjson.html`, `places.html`, `locate-test.html`, `watershed.html` |
+| 12a | [floorjson.md](floorjson.md) | `floorjson.html` | floor JSON viewer + size-reduction export (stroke/layer whitelist) |
 | 13 | [places.md](places.md) | `places.mjs` | place nicknames in search, student favorites, form voting |
 
 ## How to keep these true

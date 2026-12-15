@@ -140,7 +140,8 @@ const PORTAL_LAYERS = {
  */
 export function isWallLayer(layer) {
   const l = String(layer ?? '').toLowerCase();
-  return l === 'wall' || l === 'walls' || l === 'window' || l === 'windows' || l === 'glass';
+  return l === 'wall' || l === 'walls' || l === 'window' || l === 'windows' ||
+    l === 'glass' || l === 'counters' || l === 'new-walls';
 }
 
 /** Door-leaf layers, singular or plural, any case (DOOR / DOORS). */
@@ -292,10 +293,10 @@ export function extractPortals(shapes, toLL) {
   const isLayer = (s, names) => names.has(s.layer.toLowerCase());
   // Window layers are part of the floor's wall graph in the viewer, so they
   // count toward the clearance check too.
-  const CLEAR_NAMES = new Set(['wall', 'walls', 'window', 'windows', 'glass']);
+  const CLEAR_NAMES = new Set(['wall', 'walls', 'window', 'windows', 'glass', 'counters', 'new-walls']);
   // Extra solid layers that enclose space without being in the navgraph
   // (AS102 draws part of its envelope on 'Panels').
-  const FLOOD_NAMES = new Set(['wall', 'walls', 'window', 'windows', 'glass', 'panels', 'partition', 'partitions']);
+  const FLOOD_NAMES = new Set(['wall', 'walls', 'window', 'windows', 'glass', 'counters', 'new-walls', 'panels', 'partition', 'partitions']);
   const clearSegs = shapes
     .filter(s => isLayer(s, CLEAR_NAMES))
     .flatMap(shapeSegments);

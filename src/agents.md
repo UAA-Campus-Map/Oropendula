@@ -454,7 +454,8 @@ archive for the basemap.
 - Layer names beyond doors matter too: portal matching is case-insensitive
   (`DOORS`, `STAIRS`, `elevator`); walls are matched case-insensitively
   (`WALLS`/`Windows`/`WINDOWS`, plus `Glass`: SU floor 01's food-court
-  storefront around Subway and the Seawolf Marketplace).
+  storefront around Subway and the Seawolf Marketplace; `counters` and
+  `new-walls` are wall layers too).
 
 ## Outdoor graph invariants (hard-won)
 

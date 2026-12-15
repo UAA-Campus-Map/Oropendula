@@ -1,0 +1,173 @@
+{
+  "generatedAt": "2026-12-15T21:52:32.277Z",
+  "buildings": [
+    {
+      "id": "AS105",
+      "bundle": "AS105.nvg.gz",
+      "floors": [
+        {
+          "floorId": "01",
+          "json": "AS105-01.json",
+          "graphHash": "1pewqpp"
+        },
+        {
+          "floorId": "02",
+          "json": "AS105-02.json",
+          "graphHash": "1u54vwe"
+        },
+        {
+          "floorId": "03",
+          "json": "AS105-03.json",
+          "graphHash": "20mraj"
+        },
+        {
+          "floorId": "04",
+          "json": "AS105-04.json",
+          "graphHash": "1sbgh9t"
+        }
+      ]
+    },
+    {
+      "id": "AS119",
+      "bundle": "AS119.nvg.gz",
+      "floors": [
+        {
+          "floorId": "01",
+          "json": "AS119-01.json",
+          "graphHash": "1jpjqut"
+        },
+        {
+          "floorId": "02",
+          "json": "AS119-02.json",
+          "graphHash": "1tlhtm8"
+        }
+      ]
+    },
+    {
+      "id": "AS123",
+      "bundle": "AS123.nvg.gz",
+      "floors": [
+        {
+          "floorId": "01",
+          "json": "AS123-01.json",
+          "graphHash": "xtbb99"
+        },
+        {
+          "floorId": "02",
+          "json": "AS123-02.json",
+          "graphHash": "10hyavy"
+        },
+        {
+          "floorId": "03",
+          "json": "AS123-03.json",
+          "graphHash": "1gh6hro"
+        },
+        {
+          "floorId": "04",
+          "json": "AS123-04.json",
+          "graphHash": "1v9jnnl"
+        }
+      ]
+    },
+    {
+      "id": "AS124",
+      "bundle": "AS124.nvg.gz",
+      "floors": [
+        {
+          "floorId": "01",
+          "json": "AS124-01.json",
+          "graphHash": "23bh1f"
+        },
+        {
+          "floorId": "02",
+          "json": "AS124-02.json",
+          "graphHash": "1kluf1b"
+        },
+        {
+          "floorId": "03",
+          "json": "AS124-03.json",
+          "graphHash": "16szp4x"
+        },
+        {
+          "floorId": "04",
+          "json": "AS124-04.json",
+          "graphHash": "15sk74e"
+        },
+        {
+          "floorId": "B1",
+          "json": "AS124-B1.json",
+          "graphHash": "1350km4"
+        }
+      ]
+    },
+    {
+      "id": "AS157",
+      "bundle": "AS157.nvg.gz",
+      "floors": [
+        {
+          "floorId": "01",
+          "json": "AS157-01.json",
+          "graphHash": "1uxote8"
+        },
+        {
+          "floorId": "02",
+          "json": "AS157-02.json",
+          "graphHash": "1nylaba"
+        },
+        {
+          "floorId": "03",
+          "json": "AS157-03.json",
+          "graphHash": "1fo385s"
+        },
+        {
+          "floorId": "04",
+          "json": "AS157-04.json",
+          "graphHash": "srn7yy"
+        },
+        {
+          "floorId": "05",
+          "json": "AS157-05.json",
+          "graphHash": "1pws86x"
+        },
+        {
+          "floorId": "B1",
+          "json": "AS157-B1.json",
+          "graphHash": "b4l7ja"
+        }
+      ]
+    }
+  ],
+  "removed": [],
+  "files": [
+    "buildings-config.json",
+    "osm-paths.json",
+    "AS105.nvg.gz",
+    "AS119.nvg.gz",
+    "AS123.nvg.gz",
+    "AS124.nvg.gz",
+    "AS157.nvg.gz",
+    "AS105-01.json",
+    "AS105-02.json",
+    "AS105-03.json",
+    "AS105-04.json",
+    "AS119-01.json",
+    "AS119-02.json",
+    "AS123-01.json",
+    "AS123-02.json",
+    "AS123-03.json",
+    "AS123-04.json",
+    "AS124-01.json",
+    "AS124-02.json",
+    "AS124-03.json",
+    "AS124-04.json",
+    "AS124-B1.json",
+    "AS157-01.json",
+    "AS157-02.json",
+    "AS157-03.json",
+    "AS157-04.json",
+    "AS157-05.json",
+    "AS157-B1.json",
+    "manifest.json",
+    "APPLY.txt"
+  ]
+}
