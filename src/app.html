@@ -6789,17 +6789,33 @@
       });
       // Keep the label layer above route lines/walls/3D extrusions.
       if (map.getLayer('portal-labels')) map.moveLayer('portal-labels');
-      map.on('click', 'portals', (e) => {
-        const f = e.features[0];
+      // 2D: clicking a connector icon or label jumps to the other end of that
+      // connector (the icon and label overlap, so dedupe the same event).
+      const onPortalClick = (e) => {
+        if (is3D) return;
+        const orig = e.originalEvent;
+        if (orig && orig.__portalClickHandled) return;
+        if (orig) orig.__portalClickHandled = true;
+        const f = e.features?.[0];
         if (!f) return;
-        new maplibregl.Popup()
-          .setLngLat(f.geometry.coordinates)
-          .setHTML(`<strong>${f.properties.kind}</strong> · ` +
-            `${f.properties.building} ${f.properties.fromFloor}→${f.properties.toFloor}`)
-          .addTo(map);
-      });
-      map.on('mouseenter', 'portals', () => { map.getCanvas().style.cursor = 'pointer'; });
-      map.on('mouseleave', 'portals', () => { map.getCanvas().style.cursor = ''; });
+        const from = String(f.properties.fromFloor ?? '');
+        const to = String(f.properties.toFloor ?? '');
+        if (!from || !to || from === to) return;
+        const sel = currentFloorId();
+        const target = from === sel ? to : to === sel ? from : null;
+        if (!target) return;
+        const idx = floorLevels.indexOf(target);
+        if (idx >= 0) {
+          setFloor(idx + 1);
+          rebindLocatorToView();
+        }
+      };
+      map.on('click', 'portals', onPortalClick);
+      map.on('click', 'portal-labels', onPortalClick);
+      for (const id of ['portals', 'portal-labels']) {
+        map.on('mouseenter', id, () => { map.getCanvas().style.cursor = 'pointer'; });
+        map.on('mouseleave', id, () => { map.getCanvas().style.cursor = ''; });
+      }
     }
 
     // Global floor display: a single level across every building, stepped
