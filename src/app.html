@@ -1826,7 +1826,7 @@
         reflect();
         new MutationObserver(function () {
           reflect();
-          if (/ready|fail|no walls|error/i.test(status.textContent)) hide();
+          if (/ready|fail|no walls|error|destination|unknown building|not found/i.test(status.textContent)) hide();
         }).observe(status, { childList: true, characterData: true, subtree: true });
       }
       setTimeout(hide, 20000); // never trap the user behind the splash
