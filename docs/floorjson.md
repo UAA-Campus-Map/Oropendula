@@ -57,8 +57,10 @@ prepareFloorForExport(data)   // structural transforms
 
 Current `prepareFloorForExport` steps:
 
-1. **Remove the per-shape `stroke` RGB tuple** — never read by the production
-   app (only the viewer used it, and it now draws black).
+1. **Remove unused per-shape fields** — `stroke` (RGB tuple; only the viewer
+   used it, and it now draws black), `fill` and `width` (always `null` in the
+   data), and `wall_fix` (a one-off extractor flag). None is read by the
+   production app.
 2. **Drop shapes on layers the production app never reads** — `PROD_LAYER_WHITELIST`
    (case-insensitive):
 

@@ -1,8 +1,0 @@
-Oropendula deploy artifact
-=========================
-
-1. Copy every file in this ZIP to /usr/share/nginx/html/.
-2. Floor JSONs are included here; no separate upload is needed.
-3. Hard-reload the app (Ctrl+Shift+R) so it fetches the new config/bundles.
-
-Files are listed in manifest.json.

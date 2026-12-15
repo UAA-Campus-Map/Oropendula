@@ -572,8 +572,9 @@
     // "export all json". Every size-reduction tweak goes in one of these two
     // stages, so both paths (and any future export entry point) always run
     // exactly the same steps:
-    //   1. prepareFloorForExport(data)  — structural transforms (currently:
-    //      remove the unused per-shape "stroke" RGB tuple)
+    //   1. prepareFloorForExport(data)  — structural transforms:
+    //      - drop shapes on layers the app never reads (PROD_LAYER_WHITELIST)
+    //      - remove unused per-shape fields: stroke, fill, width, wall_fix
     //   2. stringifyExport(value)       — canonical serialization (minified
     //      JSON.stringify, no indentation)
     // Layers the production app actually reads. Shared by navGraphInputs /
@@ -597,7 +598,9 @@
       out.shapes = (data.shapes ?? [])
         .filter((shape) => shape && typeof shape === 'object' && isProdLayer(shape.layer))
         .map((shape) => {
-          const { stroke, ...rest } = shape;
+          // Never read by the production app (see docs/floorjson.md): fill and
+          // width are always null, wall_fix is a one-off extractor flag.
+          const { stroke, fill, width, wall_fix, ...rest } = shape;
           return rest;
         });
       return out;
