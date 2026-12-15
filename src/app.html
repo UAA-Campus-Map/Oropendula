@@ -3120,6 +3120,28 @@
     }
 
     /** Bounds of a route's polylines, for framing the walk. */
+    // Frame the whole route, then 1.5 s after the fly-out finishes, fly to
+    // the origin at zoom 7. A newer framing cancels the pending zoom.
+    let routeOriginZoomTimer = null;
+    function frameRouteThenOrigin(route) {
+      if (!route) return;
+      if (routeOriginZoomTimer) { clearTimeout(routeOriginZoomTimer); routeOriginZoomTimer = null; }
+      const begin = () => {
+        routeOriginZoomTimer = setTimeout(() => {
+          routeOriginZoomTimer = null;
+          const originLL = originPoint?.ll ??
+            route.segments?.find((sg) => sg.polyline?.length)?.polyline?.[0] ??
+            route.segments?.[0]?.ll;
+          if (!originLL) return;
+          map.flyTo({ center: originLL, zoom: 19, duration: 800 });
+        }, 1500);
+      };
+      map.fitBounds(routeBounds(route), {
+        padding: { top: 130, bottom: 180, left: 60, right: 60 }, duration: 800,
+      });
+      map.once('moveend', begin);
+    }
+
     function routeBounds(route) {
       let minLon = Infinity, maxLon = -Infinity, minLat = Infinity, maxLat = -Infinity;
       for (const s of route.segments ?? []) {
@@ -4663,9 +4685,7 @@
       selectFloorById(originPoint ? originPoint.floorId : point.floorId);
       showRoute(route);
       if (route) {
-        map.fitBounds(routeBounds(route), {
-          padding: { top: 130, bottom: 180, left: 60, right: 60 }, duration: 800,
-        });
+        frameRouteThenOrigin(route);
       } else {
         // No origin yet: pin + card only, exactly like a searched destination.
         showDestinationCard({ ll: point.ll }, searchDest);
@@ -4810,11 +4830,7 @@
         // destination, frame the whole route so the user sees where they're
         // going and from where.
         showRoute(route);
-        if (route) {
-          map.fitBounds(routeBounds(route), {
-            padding: { top: 130, bottom: 180, left: 60, right: 60 }, duration: 800,
-          });
-        }
+        if (route) frameRouteThenOrigin(route);
       };
       searchInput.blur();
       finish(planRoute(startLL, room.ll, opts));
