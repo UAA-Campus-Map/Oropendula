@@ -4027,14 +4027,11 @@
       if (map.getLayer('campus-3d-route')) {
         map.setLayoutProperty('campus-3d-route', 'visibility', is3D ? 'visible' : 'none');
       }
-      // The DOM marker shows in 2D while its floor is displayed (outdoor
-      // destinations on a ground floor), and also right after a route is
-      // planned so the user sees where they are headed.
+      // The destination pin is always visible in 2D, regardless of which
+      // floor is displayed.
       if (destinationMarker) {
-        const onView = destinationFloor === null
-          ? floorLevelOf(sel) === 1
-          : destinationFloor === sel;
-        destinationMarker.getElement().style.display = (is3D || !(onView || destinationRevealed)) ? 'none' : '';
+        destinationMarker.getElement().style.display = is3D ? 'none' : '';
+        destinationMarker.getElement().style.opacity = '';
       }
       applyOriginVisibility();
     }
@@ -4042,9 +4039,8 @@
     /** The origin pin is a 3D block in 3D; in 2D it is the DOM pin on its floor. */
     function applyOriginVisibility() {
       if (!originMarker) return;
-      const sel = currentFloorId();
-      const onView = originFloor === null ? floorLevelOf(sel) === 1 : originFloor === sel;
-      originMarker.getElement().style.display = (is3D || !onView) ? 'none' : '';
+      // The origin pin is always visible in 2D, regardless of floor.
+      originMarker.getElement().style.display = is3D ? 'none' : '';
     }
 
     /** Human label for a building id (short code + full name when known). */
@@ -4564,6 +4560,7 @@
           .setLngLat(origin.ll).addTo(map);
         originInput.value = origin.name ?? '';
       }
+      if (origin && !lastDestHit) selectFloorById(origin.floorId);
       applyOriginVisibility();
       renderRoute();   // repaint so the route's 3D layer picks up the pin
       originInput.setAttribute('aria-expanded', 'false');
@@ -4662,6 +4659,8 @@
         ? planRoute([originPoint.ll[0], originPoint.ll[1]], point.ll,
             { startFloor: originPoint.floorId, endFloor: point.floorId })
         : null;
+      // Destination first: show its floor. With an origin, show the origin.
+      selectFloorById(originPoint ? originPoint.floorId : point.floorId);
       showRoute(route);
       if (route) {
         map.fitBounds(routeBounds(route), {
@@ -4792,12 +4791,16 @@
       if (destinationMarker) destinationMarker.setLngLat(room.ll);
       else destinationMarker = new maplibregl.Marker().setLngLat(room.ll).addTo(map);
       if (!originPoint) {
-        // Destination only: pin + nav card, no path and no start marker.
+        // Destination only: switch to its floor so the pin is visible, then
+        // show the card.
+        selectFloorById(room.floorId);
         searchDest = dest;
         showDestinationCard(room, dest);
         searchInput.blur();
         return;
       }
+      // Routing: the selected floor is the origin's floor.
+      selectFloorById(originPoint.floorId);
       const finish = (route) => {
         // The destination stands even when no path could be found: the pin,
         // the card and Share describe a place, not a successful route.
@@ -6843,6 +6846,16 @@
       const groundIndex = floorLevels.indexOf(ground);
       const firstAboveBasement = floorLevels.findIndex((id) => floorRank(id) >= 1);
       setFloor(groundIndex >= 0 ? groundIndex + 1 : firstAboveBasement >= 0 ? firstAboveBasement + 1 : 1);
+    }
+
+    /** Switch the floor picker to a floorId, if that floor exists. */
+    function selectFloorById(floorId) {
+      if (!floorId) return false;
+      const idx = floorLevels.indexOf(String(floorId));
+      if (idx < 0) return false;
+      setFloor(idx + 1);
+      rebindLocatorToView();
+      return true;
     }
 
     /** Move the display to a floor level (clamped), re-filtering and redrawing. */
