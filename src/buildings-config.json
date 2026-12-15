@@ -14,7 +14,7 @@
     "floors": [
       {
         "floorId": "01",
-        "url": "/AS103-01.json",
+        "url": "AS103-01.json",
         "showRoomLabels": true,
         "portals": {
           "elevators": [
@@ -167,7 +167,7 @@
       },
       {
         "floorId": "02",
-        "url": "/AS103-02.json",
+        "url": "AS103-02.json",
         "showRoomLabels": true,
         "origin": {
           "lon": -149.8353100350273,
@@ -216,7 +216,7 @@
       }
     ],
     "graphFingerprint": "1qpbzvz",
-    "graphUrl": "/AS103.nvg.gz"
+    "graphUrl": "AS103.nvg.gz"
   },
   {
     "id": "AS101",
@@ -233,7 +233,7 @@
     "floors": [
       {
         "floorId": "01",
-        "url": "/AS101-01.json",
+        "url": "AS101-01.json",
         "showRoomLabels": true,
         "portals": {
           "elevators": [
@@ -367,7 +367,7 @@
       },
       {
         "floorId": "02",
-        "url": "/AS101-02.json",
+        "url": "AS101-02.json",
         "showRoomLabels": true,
         "portals": {
           "elevators": [
@@ -431,7 +431,7 @@
       }
     ],
     "graphFingerprint": "6rii50",
-    "graphUrl": "/AS101.nvg.gz"
+    "graphUrl": "AS101.nvg.gz"
   },
   {
     "id": "AS102",
@@ -448,7 +448,7 @@
     "floors": [
       {
         "floorId": "01",
-        "url": "/AS102-01.json",
+        "url": "AS102-01.json",
         "showRoomLabels": true,
         "portals": {
           "elevators": [],
@@ -539,7 +539,7 @@
       }
     ],
     "graphFingerprint": "r0treu",
-    "graphUrl": "/AS102.nvg.gz"
+    "graphUrl": "AS102.nvg.gz"
   },
   {
     "id": "AS105",
@@ -556,7 +556,7 @@
     "floors": [
       {
         "floorId": "01",
-        "url": "/AS105-01.json",
+        "url": "AS105-01.json",
         "showRoomLabels": true,
         "portals": {
           "elevators": [
@@ -915,7 +915,7 @@
       },
       {
         "floorId": "02",
-        "url": "/AS105-02.json",
+        "url": "AS105-02.json",
         "showRoomLabels": true,
         "portals": {
           "elevators": [
@@ -1085,7 +1085,7 @@
       },
       {
         "floorId": "03",
-        "url": "/AS105-03.json",
+        "url": "AS105-03.json",
         "showRoomLabels": true,
         "portals": {
           "elevators": [
@@ -1222,7 +1222,7 @@
       },
       {
         "floorId": "04",
-        "url": "/AS105-04.json",
+        "url": "AS105-04.json",
         "showRoomLabels": true,
         "portals": {
           "elevators": [
@@ -1494,7 +1494,7 @@
       }
     ],
     "graphFingerprint": "13ehsba",
-    "graphUrl": "/AS105.nvg.gz"
+    "graphUrl": "AS105.nvg.gz"
   },
   {
     "id": "AS106",
@@ -1502,7 +1502,7 @@
     "floors": [
       {
         "floorId": "01",
-        "url": "/AS106-01.json",
+        "url": "AS106-01.json",
         "origin": {
           "lon": -149.83263956536967,
           "lat": 61.18970332221574
@@ -1660,7 +1660,7 @@
       },
       {
         "floorId": "02",
-        "url": "/AS106-02.json",
+        "url": "AS106-02.json",
         "showRoomLabels": true,
         "origin": {
           "lon": -149.83239033153913,
@@ -1694,7 +1694,7 @@
       }
     ],
     "graphFingerprint": "1d9plpv",
-    "graphUrl": "/AS106.nvg.gz"
+    "graphUrl": "AS106.nvg.gz"
   },
   {
     "id": "AS117",
@@ -1703,7 +1703,7 @@
     "floors": [
       {
         "floorId": "01",
-        "url": "/AS117-01.json",
+        "url": "AS117-01.json",
         "showRoomLabels": true,
         "origin": {
           "lon": -149.8287276367838,
@@ -2116,7 +2116,7 @@
       },
       {
         "floorId": "02",
-        "url": "/AS117-02.json",
+        "url": "AS117-02.json",
         "showRoomLabels": true,
         "origin": {
           "lon": -149.82821917386846,
@@ -2332,7 +2332,7 @@
       },
       {
         "floorId": "03",
-        "url": "/AS117-03.json",
+        "url": "AS117-03.json",
         "showRoomLabels": true,
         "portals": {
           "elevators": [],
@@ -2373,7 +2373,7 @@
       }
     ],
     "graphFingerprint": "1t0tlki",
-    "graphUrl": "/AS117.nvg.gz"
+    "graphUrl": "AS117.nvg.gz"
   },
   {
     "id": "AS119",
@@ -2382,7 +2382,7 @@
     "floors": [
       {
         "floorId": "01",
-        "url": "/AS119-01.json",
+        "url": "AS119-01.json",
         "showRoomLabels": true,
         "portals": {
           "elevators": [
@@ -2680,7 +2680,7 @@
       },
       {
         "floorId": "02",
-        "url": "/AS119-02.json",
+        "url": "AS119-02.json",
         "showRoomLabels": true,
         "origin": {
           "lon": -149.8266219947133,
@@ -2805,7 +2805,7 @@
       }
     ],
     "graphFingerprint": "1hm0oam",
-    "graphUrl": "/AS119.nvg.gz"
+    "graphUrl": "AS119.nvg.gz"
   },
   {
     "id": "AS121",
@@ -2814,7 +2814,7 @@
     "floors": [
       {
         "floorId": "01",
-        "url": "/AS121-01.json",
+        "url": "AS121-01.json",
         "showRoomLabels": true,
         "portals": {
           "elevators": [
@@ -3070,7 +3070,7 @@
       },
       {
         "floorId": "02",
-        "url": "/AS121-02.json",
+        "url": "AS121-02.json",
         "showRoomLabels": true,
         "portals": {
           "elevators": [
@@ -3214,7 +3214,7 @@
       },
       {
         "floorId": "03",
-        "url": "/AS121-03.json",
+        "url": "AS121-03.json",
         "showRoomLabels": true,
         "portals": {
           "elevators": [
@@ -3353,7 +3353,7 @@
       },
       {
         "floorId": "04",
-        "url": "/AS121-04.json",
+        "url": "AS121-04.json",
         "showRoomLabels": true,
         "portals": {
           "elevators": [],
@@ -3402,7 +3402,7 @@
       }
     ],
     "graphFingerprint": "8drd1l",
-    "graphUrl": "/AS121.nvg.gz"
+    "graphUrl": "AS121.nvg.gz"
   },
   {
     "id": "AS114",
@@ -3411,7 +3411,7 @@
     "floors": [
       {
         "floorId": "01",
-        "url": "/AS114-01.json",
+        "url": "AS114-01.json",
         "showRoomLabels": true,
         "portals": {
           "elevators": [
@@ -3510,7 +3510,7 @@
       },
       {
         "floorId": "02",
-        "url": "/AS114-02.json",
+        "url": "AS114-02.json",
         "showRoomLabels": true,
         "portals": {
           "elevators": [
@@ -3566,7 +3566,7 @@
       },
       {
         "floorId": "03",
-        "url": "/AS114-03.json",
+        "url": "AS114-03.json",
         "showRoomLabels": true,
         "portals": {
           "elevators": [],
@@ -3623,7 +3623,7 @@
       "rot": 0
     },
     "graphFingerprint": "1lbrcpe",
-    "graphUrl": "/AS114.nvg.gz"
+    "graphUrl": "AS114.nvg.gz"
   },
   {
     "id": "AS104",
@@ -3632,7 +3632,7 @@
     "floors": [
       {
         "floorId": "01",
-        "url": "/AS104-01.json",
+        "url": "AS104-01.json",
         "showRoomLabels": true,
         "portals": {
           "elevators": [],
@@ -3916,7 +3916,7 @@
       },
       {
         "floorId": "02",
-        "url": "/AS104-02.json",
+        "url": "AS104-02.json",
         "showRoomLabels": true,
         "portals": {
           "elevators": [],
@@ -3964,7 +3964,7 @@
       },
       {
         "floorId": "03",
-        "url": "/AS104-03.json",
+        "url": "AS104-03.json",
         "showRoomLabels": true,
         "portals": {
           "elevators": [],
@@ -3999,7 +3999,7 @@
       "rot": 0
     },
     "graphFingerprint": "r5wutr",
-    "graphUrl": "/AS104.nvg.gz"
+    "graphUrl": "AS104.nvg.gz"
   },
   {
     "id": "AS162",
@@ -4008,7 +4008,7 @@
     "floors": [
       {
         "floorId": "01",
-        "url": "/AS162-01.json",
+        "url": "AS162-01.json",
         "showRoomLabels": true,
         "portals": {
           "elevators": [],
@@ -4129,7 +4129,7 @@
       },
       {
         "floorId": "02",
-        "url": "/AS162-02.json",
+        "url": "AS162-02.json",
         "showRoomLabels": true,
         "portals": {
           "elevators": [],
@@ -4170,7 +4170,7 @@
       },
       {
         "floorId": "03",
-        "url": "/AS162-03.json",
+        "url": "AS162-03.json",
         "showRoomLabels": true,
         "portals": {
           "elevators": [],
@@ -4251,7 +4251,7 @@
       },
       {
         "floorId": "04",
-        "url": "/AS162-04.json",
+        "url": "AS162-04.json",
         "showRoomLabels": true,
         "portals": {
           "elevators": [],
@@ -4308,7 +4308,7 @@
       "rot": 0
     },
     "graphFingerprint": "11zpwt9",
-    "graphUrl": "/AS162.nvg.gz"
+    "graphUrl": "AS162.nvg.gz"
   },
   {
     "id": "AS156",
@@ -4317,7 +4317,7 @@
     "floors": [
       {
         "floorId": "01",
-        "url": "/AS156-01.json",
+        "url": "AS156-01.json",
         "showRoomLabels": true,
         "portals": {
           "elevators": [
@@ -4418,7 +4418,7 @@
       },
       {
         "floorId": "02",
-        "url": "/AS156-02.json",
+        "url": "AS156-02.json",
         "showRoomLabels": true,
         "portals": {
           "elevators": [
@@ -4477,7 +4477,7 @@
       },
       {
         "floorId": "03",
-        "url": "/AS156-03.json",
+        "url": "AS156-03.json",
         "showRoomLabels": true,
         "portals": {
           "elevators": [
@@ -4548,7 +4548,7 @@
       },
       {
         "floorId": "04",
-        "url": "/AS156-04.json",
+        "url": "AS156-04.json",
         "showRoomLabels": true,
         "portals": {
           "elevators": [
@@ -4613,7 +4613,7 @@
       "rot": 0
     },
     "graphFingerprint": "luslh1",
-    "graphUrl": "/AS156.nvg.gz"
+    "graphUrl": "AS156.nvg.gz"
   },
   {
     "id": "AS164",
@@ -4622,7 +4622,7 @@
     "floors": [
       {
         "floorId": "03",
-        "url": "/AS164-03.json",
+        "url": "AS164-03.json",
         "showRoomLabels": true,
         "portals": {
           "elevators": [],
@@ -4704,7 +4704,7 @@
       "y": -2311.415,
       "rot": 0
     },
-    "graphUrl": "/AS164.nvg.gz",
+    "graphUrl": "AS164.nvg.gz",
     "graphFingerprint": "10dp6is"
   },
   {
@@ -4714,7 +4714,7 @@
     "floors": [
       {
         "floorId": "01",
-        "url": "/AS111-01.json",
+        "url": "AS111-01.json",
         "showRoomLabels": true,
         "portals": {
           "elevators": [
@@ -5040,7 +5040,7 @@
       },
       {
         "floorId": "02",
-        "url": "/AS111-02.json",
+        "url": "AS111-02.json",
         "showRoomLabels": true,
         "portals": {
           "elevators": [
@@ -5141,7 +5141,7 @@
       "rot": 0
     },
     "graphFingerprint": "1dv1jkz",
-    "graphUrl": "/AS111.nvg.gz"
+    "graphUrl": "AS111.nvg.gz"
   },
   {
     "id": "AS122",
@@ -5150,7 +5150,7 @@
     "floors": [
       {
         "floorId": "02",
-        "url": "/AS122-01.json",
+        "url": "AS122-01.json",
         "showRoomLabels": true,
         "portals": {
           "elevators": [],
@@ -5284,7 +5284,7 @@
       },
       {
         "floorId": "03",
-        "url": "/AS122-02.json",
+        "url": "AS122-02.json",
         "showRoomLabels": true,
         "portals": {
           "elevators": [
@@ -5508,7 +5508,7 @@
     },
     "floorOffset": 1,
     "graphFingerprint": "12gh8um",
-    "graphUrl": "/AS122.nvg.gz"
+    "graphUrl": "AS122.nvg.gz"
   },
   {
     "id": "AS123",
@@ -5517,7 +5517,7 @@
     "floors": [
       {
         "floorId": "01",
-        "url": "/AS123-01.json",
+        "url": "AS123-01.json",
         "showRoomLabels": true,
         "portals": {
           "elevators": [
@@ -5904,7 +5904,7 @@
       },
       {
         "floorId": "02",
-        "url": "/AS123-02.json",
+        "url": "AS123-02.json",
         "showRoomLabels": true,
         "portals": {
           "elevators": [
@@ -5981,7 +5981,7 @@
       },
       {
         "floorId": "03",
-        "url": "/AS123-03.json",
+        "url": "AS123-03.json",
         "showRoomLabels": true,
         "portals": {
           "elevators": [
@@ -6058,7 +6058,7 @@
       },
       {
         "floorId": "04",
-        "url": "/AS123-04.json",
+        "url": "AS123-04.json",
         "showRoomLabels": true,
         "portals": {
           "elevators": [],
@@ -6101,7 +6101,7 @@
       "rot": 0
     },
     "graphFingerprint": "62vq6p",
-    "graphUrl": "/AS123.nvg.gz"
+    "graphUrl": "AS123.nvg.gz"
   },
   {
     "id": "AS125",
@@ -6110,7 +6110,7 @@
     "floors": [
       {
         "floorId": "01",
-        "url": "/AS125-01.json",
+        "url": "AS125-01.json",
         "showRoomLabels": true,
         "portals": {
           "elevators": [],
@@ -6231,7 +6231,7 @@
       },
       {
         "floorId": "02",
-        "url": "/AS125-02.json",
+        "url": "AS125-02.json",
         "showRoomLabels": true,
         "portals": {
           "elevators": [
@@ -6303,7 +6303,7 @@
       },
       {
         "floorId": "03",
-        "url": "/AS125-03.json",
+        "url": "AS125-03.json",
         "showRoomLabels": true,
         "portals": {
           "elevators": [],
@@ -6346,7 +6346,7 @@
       "rot": 0
     },
     "graphFingerprint": "1m6cwxe",
-    "graphUrl": "/AS125.nvg.gz"
+    "graphUrl": "AS125.nvg.gz"
   },
   {
     "id": "AS127",
@@ -6355,7 +6355,7 @@
     "floors": [
       {
         "floorId": "01",
-        "url": "/AS127-01.json",
+        "url": "AS127-01.json",
         "showRoomLabels": true,
         "portals": {
           "elevators": [
@@ -6845,7 +6845,7 @@
       },
       {
         "floorId": "02",
-        "url": "/AS127-02.json",
+        "url": "AS127-02.json",
         "showRoomLabels": true,
         "portals": {
           "elevators": [
@@ -7098,7 +7098,7 @@
       },
       {
         "floorId": "03",
-        "url": "/AS127-03.json",
+        "url": "AS127-03.json",
         "showRoomLabels": true,
         "portals": {
           "elevators": [
@@ -7299,7 +7299,7 @@
       "rot": 0
     },
     "graphFingerprint": "12actri",
-    "graphUrl": "/AS127.nvg.gz"
+    "graphUrl": "AS127.nvg.gz"
   },
   {
     "id": "AS154",
@@ -7308,7 +7308,7 @@
     "floors": [
       {
         "floorId": "01",
-        "url": "/AS154-01.json",
+        "url": "AS154-01.json",
         "showRoomLabels": true,
         "portals": {
           "elevators": [
@@ -7598,7 +7598,7 @@
       },
       {
         "floorId": "02",
-        "url": "/AS154-02.json",
+        "url": "AS154-02.json",
         "showRoomLabels": true,
         "portals": {
           "elevators": [
@@ -7691,7 +7691,7 @@
       },
       {
         "floorId": "03",
-        "url": "/AS154-03.json",
+        "url": "AS154-03.json",
         "showRoomLabels": true,
         "portals": {
           "elevators": [
@@ -7784,7 +7784,7 @@
       },
       {
         "floorId": "04",
-        "url": "/AS154-04.json",
+        "url": "AS154-04.json",
         "showRoomLabels": true,
         "portals": {
           "elevators": [
@@ -7864,7 +7864,7 @@
       "rot": 0
     },
     "graphFingerprint": "my7udt",
-    "graphUrl": "/AS154.nvg.gz"
+    "graphUrl": "AS154.nvg.gz"
   },
   {
     "id": "AS112",
@@ -7873,7 +7873,7 @@
     "floors": [
       {
         "floorId": "01",
-        "url": "/AS112-01.json",
+        "url": "AS112-01.json",
         "showRoomLabels": true,
         "portals": {
           "elevators": [],
@@ -8095,7 +8095,7 @@
       },
       {
         "floorId": "02",
-        "url": "/AS112-02.json",
+        "url": "AS112-02.json",
         "showRoomLabels": true,
         "portals": {
           "elevators": [],
@@ -8159,7 +8159,7 @@
       },
       {
         "floorId": "03",
-        "url": "/AS112-03.json",
+        "url": "AS112-03.json",
         "showRoomLabels": true,
         "portals": {
           "elevators": [],
@@ -8228,7 +8228,7 @@
       },
       {
         "floorId": "B1",
-        "url": "/AS112-B1.json",
+        "url": "AS112-B1.json",
         "showRoomLabels": true,
         "portals": {
           "elevators": [],
@@ -8278,7 +8278,7 @@
       "rot": 0
     },
     "graphFingerprint": "1odtw7c",
-    "graphUrl": "/AS112.nvg.gz"
+    "graphUrl": "AS112.nvg.gz"
   },
   {
     "id": "AS118",
@@ -8287,7 +8287,7 @@
     "floors": [
       {
         "floorId": "01",
-        "url": "/AS118-01.json",
+        "url": "AS118-01.json",
         "showRoomLabels": true,
         "portals": {
           "elevators": [
@@ -8389,7 +8389,7 @@
       },
       {
         "floorId": "02",
-        "url": "/AS118-02.json",
+        "url": "AS118-02.json",
         "showRoomLabels": true,
         "portals": {
           "elevators": [
@@ -8445,7 +8445,7 @@
       },
       {
         "floorId": "B1",
-        "url": "/AS118-B1.json",
+        "url": "AS118-B1.json",
         "showRoomLabels": true,
         "portals": {
           "elevators": [
@@ -8557,7 +8557,7 @@
       "rot": 0
     },
     "graphFingerprint": "4svnr",
-    "graphUrl": "/AS118.nvg.gz"
+    "graphUrl": "AS118.nvg.gz"
   },
   {
     "id": "AS124",
@@ -8566,7 +8566,7 @@
     "floors": [
       {
         "floorId": "01",
-        "url": "/AS124-01.json",
+        "url": "AS124-01.json",
         "showRoomLabels": true,
         "portals": {
           "elevators": [
@@ -9561,7 +9561,7 @@
       },
       {
         "floorId": "02",
-        "url": "/AS124-02.json",
+        "url": "AS124-02.json",
         "showRoomLabels": true,
         "portals": {
           "elevators": [
@@ -10120,7 +10120,7 @@
       },
       {
         "floorId": "03",
-        "url": "/AS124-03.json",
+        "url": "AS124-03.json",
         "showRoomLabels": true,
         "portals": {
           "elevators": [
@@ -10443,7 +10443,7 @@
       },
       {
         "floorId": "04",
-        "url": "/AS124-04.json",
+        "url": "AS124-04.json",
         "showRoomLabels": true,
         "portals": {
           "elevators": [
@@ -10543,7 +10543,7 @@
       },
       {
         "floorId": "B1",
-        "url": "/AS124-B1.json",
+        "url": "AS124-B1.json",
         "showRoomLabels": true,
         "portals": {
           "elevators": [],
@@ -10622,7 +10622,7 @@
       "rot": 0
     },
     "graphFingerprint": "gjcfje",
-    "graphUrl": "/AS124.nvg.gz"
+    "graphUrl": "AS124.nvg.gz"
   },
   {
     "id": "AS157",
@@ -10631,7 +10631,7 @@
     "floors": [
       {
         "floorId": "01",
-        "url": "/AS157-01.json",
+        "url": "AS157-01.json",
         "showRoomLabels": true,
         "portals": {
           "elevators": [
@@ -11293,7 +11293,7 @@
       },
       {
         "floorId": "02",
-        "url": "/AS157-02.json",
+        "url": "AS157-02.json",
         "showRoomLabels": true,
         "portals": {
           "elevators": [
@@ -11531,7 +11531,7 @@
       },
       {
         "floorId": "03",
-        "url": "/AS157-03.json",
+        "url": "AS157-03.json",
         "showRoomLabels": true,
         "portals": {
           "elevators": [
@@ -11892,7 +11892,7 @@
       },
       {
         "floorId": "04",
-        "url": "/AS157-04.json",
+        "url": "AS157-04.json",
         "showRoomLabels": true,
         "portals": {
           "elevators": [
@@ -12158,7 +12158,7 @@
       },
       {
         "floorId": "05",
-        "url": "/AS157-05.json",
+        "url": "AS157-05.json",
         "showRoomLabels": true,
         "portals": {
           "elevators": [
@@ -12236,7 +12236,7 @@
       },
       {
         "floorId": "B1",
-        "url": "/AS157-B1.json",
+        "url": "AS157-B1.json",
         "showRoomLabels": true,
         "portals": {
           "elevators": [
@@ -12725,7 +12725,7 @@
       "rot": 0
     },
     "graphFingerprint": "7bvcqi",
-    "graphUrl": "/AS157.nvg.gz"
+    "graphUrl": "AS157.nvg.gz"
   },
   {
     "id": "AS150",
@@ -12734,7 +12734,7 @@
     "floors": [
       {
         "floorId": "01",
-        "url": "/AS150-01.json",
+        "url": "AS150-01.json",
         "showRoomLabels": true,
         "portals": {
           "elevators": [
@@ -12993,7 +12993,7 @@
       },
       {
         "floorId": "02",
-        "url": "/AS150-02.json",
+        "url": "AS150-02.json",
         "showRoomLabels": true,
         "portals": {
           "elevators": [
@@ -13093,7 +13093,7 @@
       },
       {
         "floorId": "03",
-        "url": "/AS150-03.json",
+        "url": "AS150-03.json",
         "showRoomLabels": true,
         "portals": {
           "elevators": [
@@ -13254,7 +13254,7 @@
       },
       {
         "floorId": "04",
-        "url": "/AS150-04.json",
+        "url": "AS150-04.json",
         "showRoomLabels": true,
         "portals": {
           "elevators": [],
@@ -13313,7 +13313,7 @@
       "rot": 0
     },
     "graphFingerprint": "1hikisc",
-    "graphUrl": "/AS150.nvg.gz"
+    "graphUrl": "AS150.nvg.gz"
   },
   {
     "id": "AS107",
@@ -13322,7 +13322,7 @@
     "floors": [
       {
         "floorId": "02",
-        "url": "/AS107-01.json",
+        "url": "AS107-01.json",
         "showRoomLabels": true,
         "portals": {
           "elevators": [],
@@ -13478,7 +13478,7 @@
     },
     "floorOffset": 1,
     "graphFingerprint": "7tty5o",
-    "graphUrl": "/AS107.nvg.gz"
+    "graphUrl": "AS107.nvg.gz"
   },
   {
     "id": "AS120",
@@ -13487,7 +13487,7 @@
     "floors": [
       {
         "floorId": "02",
-        "url": "/AS120-01.json",
+        "url": "AS120-01.json",
         "showRoomLabels": true,
         "portals": {
           "elevators": [
@@ -13648,7 +13648,7 @@
       },
       {
         "floorId": "03",
-        "url": "/AS120-02.json",
+        "url": "AS120-02.json",
         "showRoomLabels": true,
         "portals": {
           "elevators": [
@@ -13768,7 +13768,7 @@
       },
       {
         "floorId": "01",
-        "url": "/AS120-B1.json",
+        "url": "AS120-B1.json",
         "showRoomLabels": true,
         "portals": {
           "elevators": [
@@ -13855,6 +13855,6 @@
     },
     "floorOffset": 1,
     "graphFingerprint": "1cp4tkb",
-    "graphUrl": "/AS120.nvg.gz"
+    "graphUrl": "AS120.nvg.gz"
   }
 ]

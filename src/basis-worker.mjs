@@ -15,7 +15,7 @@ import { makeToLL } from './geo.mjs';
 
 parentPort.on('message', ({ cfg, floor, bundleFloor, freshPortals: wantFresh }) => {
   try {
-    const data = JSON.parse(readFileSync(new URL('.' + floor.url, import.meta.url), 'utf8'));
+    const data = JSON.parse(readFileSync(new URL('./' + floor.url.replace(/^\//, ''), import.meta.url), 'utf8'));
     const toLL = makeToLL(cfg, floor);
     const { lines, doors } = navGraphInputs(cfg, floor, data, toLL);
     const sourceHash = graphInputHash({ lines, doors });

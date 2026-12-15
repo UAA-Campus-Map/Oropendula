@@ -2162,7 +2162,7 @@
         }
         const sourceFloorId = normaliseFloorId(data.level ?? (b.floors.length + 1));
         const floorId = offsetFloorId(sourceFloorId, b.floorOffset ?? 0);
-        const url = '/' + encodeURIComponent(file.name);
+        const url = encodeURIComponent(file.name);
         const existing = b.floors.find((f) =>
           normaliseFloorId(f.sourceFloorId ?? f.floorId) === sourceFloorId);
         const entry = existing ?? { floorId, sourceFloorId };
@@ -2521,7 +2521,7 @@
       if (!b) return;
       const out = await generateBuildingBundle(b);
       downloadBytes(out.gz, out.filename);
-      b.graphUrl = '/' + out.filename;
+      b.graphUrl = out.filename;
       persist();
       refresh();
       status(`downloaded ${out.filename}: ${out.floors} floors, ` +
@@ -2858,7 +2858,7 @@
           if (!b) continue;
           status(`building ${id} navgraph for deploy...`);
           const out = await generateBuildingBundle(b);
-          b.graphUrl = '/' + out.filename;
+          b.graphUrl = out.filename;
           nvgFiles.push({name: out.filename, data: out.gz, compress: false});
           bundleNames.set(id, out.filename);
         }
@@ -2990,7 +2990,7 @@
             try {
               const out = await generateBuildingBundle(b);
               files.push({name: out.filename, data: out.gz, compress: false});
-              b.graphUrl = '/' + out.filename;
+              b.graphUrl = out.filename;
               ok++;
             } catch (err) {
               failed++;

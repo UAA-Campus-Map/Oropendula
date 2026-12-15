@@ -20,7 +20,7 @@ let floors = 0, exits = 0;
 for (const b of config) {
   for (const f of b.floors) {
     if (!f.url) continue;
-    const data = JSON.parse(readFileSync(new URL('.' + f.url, import.meta.url), 'utf8'));
+    const data = JSON.parse(readFileSync(new URL('./' + f.url.replace(/^\//, ''), import.meta.url), 'utf8'));
     const portals = cachePortals(extractPortals(data.shapes, (x, y) => [x, y]));
     f.portals = portals;
     floors++;

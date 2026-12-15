@@ -3120,26 +3120,11 @@
     }
 
     /** Bounds of a route's polylines, for framing the walk. */
-    // Frame the whole route, then 1.5 s after the fly-out finishes, fly to
-    // the origin at zoom 7. A newer framing cancels the pending zoom.
-    let routeOriginZoomTimer = null;
     function frameRouteThenOrigin(route) {
       if (!route) return;
-      if (routeOriginZoomTimer) { clearTimeout(routeOriginZoomTimer); routeOriginZoomTimer = null; }
-      const begin = () => {
-        routeOriginZoomTimer = setTimeout(() => {
-          routeOriginZoomTimer = null;
-          const originLL = originPoint?.ll ??
-            route.segments?.find((sg) => sg.polyline?.length)?.polyline?.[0] ??
-            route.segments?.[0]?.ll;
-          if (!originLL) return;
-          map.flyTo({ center: originLL, zoom: 19, duration: 800 });
-        }, 1500);
-      };
       map.fitBounds(routeBounds(route), {
         padding: { top: 130, bottom: 180, left: 60, right: 60 }, duration: 800,
       });
-      map.once('moveend', begin);
     }
 
     function routeBounds(route) {

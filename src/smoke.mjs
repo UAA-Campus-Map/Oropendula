@@ -161,7 +161,7 @@ async function decodeAllBundles() {
   for (const cfg of CONFIG) {
     if (!cfg.graphUrl) continue;
     try {
-      const gz = readFileSync(new URL('.' + cfg.graphUrl, import.meta.url));
+      const gz = readFileSync(new URL('./' + cfg.graphUrl.replace(/^\//, ''), import.meta.url));
       const bytes = await gunzipBytes(new Uint8Array(gz));
       const decoded = decodeBundle(bytes);
       bundles.set(cfg.id, new Map(decoded.floors.map((f) => [f.floorId, f])));
@@ -3560,7 +3560,7 @@ check('nearestApproach: a route 1.5 m away does not count',
 // Real floor: the target doorway must be a wall opening, not an open leaf.
 const cfg = CONFIG.find((b) => b.id === 'AS121');
 const fl = cfg.floors.find((f) => f.floorId === '02');
-const data = JSON.parse(readFileSync(new URL('.' + fl.url, import.meta.url), 'utf8'));
+const data = JSON.parse(readFileSync(new URL('./' + fl.url.replace(/^\//, ''), import.meta.url), 'utf8'));
 const toLL = makeToLL(cfg, fl);
 const real = doorwaysFromShapes(data.shapes, toLL);
 const room = (data.text_lines ?? []).find((t) => String(t.text ?? '').trim() === '208');
@@ -3587,7 +3587,7 @@ if (want('roompin')) {
 console.log('\nRoom Pin (roompin.mjs, real AS121-02):');
 const cfg = CONFIG.find((b) => b.id === 'AS121');
 const fl = cfg.floors.find((f) => f.floorId === '02');
-const data = JSON.parse(readFileSync(new URL('.' + fl.url, import.meta.url), 'utf8'));
+const data = JSON.parse(readFileSync(new URL('./' + fl.url.replace(/^\//, ''), import.meta.url), 'utf8'));
 const toLL = makeToLL(cfg, fl);
 const { lines, doors: doorPoints } = navGraphInputs(cfg, fl, data, toLL);
 const graph = graphFromState(buildGraphState(lines, doorPoints, { passages: false }));
@@ -3611,7 +3611,7 @@ const router = buildCampusRouter([building]);
 function pinFixture(buildingId, floorId) {
   const cfg2 = CONFIG.find((b) => b.id === buildingId);
   const fl2 = cfg2.floors.find((f) => f.floorId === floorId);
-  const data2 = JSON.parse(readFileSync(new URL('.' + fl2.url, import.meta.url), 'utf8'));
+  const data2 = JSON.parse(readFileSync(new URL('./' + fl2.url.replace(/^\//, ''), import.meta.url), 'utf8'));
   const toLL2 = makeToLL(cfg2, fl2);
   const { lines: lines2, doors: doorPoints2 } = navGraphInputs(cfg2, fl2, data2, toLL2);
   const graph2 = graphFromState(buildGraphState(lines2, doorPoints2, { passages: false }));

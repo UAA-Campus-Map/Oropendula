@@ -43,7 +43,7 @@ function realFloor(buildingId, floorId, opts = { passages: false }) {
   assert.ok(building, `missing building ${buildingId}`);
   const floor = building.floors.find((f) => f.floorId === floorId);
   assert.ok(floor, `missing floor ${buildingId} ${floorId}`);
-  const data = JSON.parse(readFileSync(new URL('.' + floor.url, import.meta.url), 'utf8'));
+  const data = JSON.parse(readFileSync(new URL('./' + floor.url.replace(/^\//, ''), import.meta.url), 'utf8'));
   const toLL = makeToLL(building, floor);
   const { lines, doors } = navGraphInputs(building, floor, data, toLL);
   return { building, floor, inputs: { lines, doors }, state: buildGraphState(lines, doors, opts) };

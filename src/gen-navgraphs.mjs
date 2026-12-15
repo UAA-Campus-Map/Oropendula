@@ -37,7 +37,7 @@ for (const building of CONFIG) {
   try {
     for (const floor of building.floors) {
       if (!floor.url) throw new Error(`${building.id} ${floor.floorId} has no URL`);
-      const data = JSON.parse(readFileSync(new URL('.' + floor.url, import.meta.url), 'utf8'));
+      const data = JSON.parse(readFileSync(new URL('./' + floor.url.replace(/^\//, ''), import.meta.url), 'utf8'));
       const toLL = makeToLL(building, floor);
       const { lines, doors } = navGraphInputs(building, floor, data, toLL);
       process.stderr.write(`  ${building.id} ${floor.floorId}...\n`);
@@ -62,7 +62,7 @@ for (const building of CONFIG) {
     const filename = graphFileName(building.id);
     if (!checkOnly) {
       writeFileSync(new URL('./' + filename, import.meta.url), gz);
-      building.graphUrl = '/' + filename;
+      building.graphUrl = filename;
     }
     console.log(`${building.id}: ${floors.length} floors, ` +
       `${(bytes.length / 1048576).toFixed(2)}MB raw, ` +
