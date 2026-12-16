@@ -15,7 +15,7 @@ import { encodeFloorBlock } from './navgraph-codec.mjs';
 self.onmessage = (e) => {
   const { id, floorId, walls, doors, sourceHash, mask } = e.data || {};
   try {
-    const state = buildGraphState(walls, doors, { passages: false, mask });
+    const state = buildGraphState(walls, doors, { mask });
     const { block, meta } = encodeFloorBlock(state, { sourceHash });
     const buffer = block.byteOffset === 0 && block.byteLength === block.buffer.byteLength
       ? block.buffer

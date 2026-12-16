@@ -14,9 +14,10 @@ floor JSONs the app uses.
 
 ## Using it
 
-1. Open `floorjson.html` (e.g. `https://uaa-campus-map.net/minimal-nav/floorjson.html`).
-   It loads `buildings-config.json`, lists every registered building/floor, and
-   opens the first floor.
+1. Open `floorjson.html` (e.g. `https://uaa-campus-map.net/floorjson.html`, or
+   under a branch subpath such as `/minimal-nav/floorjson.html`). It loads
+   `buildings-config.json`, lists every registered building/floor, and opens
+   the first floor.
 2. Pick a **building** and **floor** in the left panel, or **drop / choose any
    floor JSON file**.
    - A file that matches a registered building/floor (by `building_code` /
@@ -86,19 +87,22 @@ Buttons:
 
 ## Why it exists
 
-The floor JSONs are the bulk of the app's cold-load bytes (~54.6 MB across 79
-floors, ~3.5 MB gzipped): most of each file is per-shape wrapper schema
-(`bbox`, `stroke`, `fill`, `width`, `closed`, `items`/`op`) and layers the app
-never reads. This page is the workbench for shrinking them safely: it shows what
-is actually in a floor file, makes the redaction steps visible, and exports the
-result through a single pipeline that can grow (whitespace removal, layer
-whitelist, future coordinate rounding / schema compaction) without the single
-floor and campus exports ever diverging.
+Before branch minification the raw floor JSONs were ~54.6 MB across 79 floors
+(~3.5 MB gzipped): most of each file was per-shape wrapper schema (`bbox`,
+`stroke`, `fill`, `width`, `closed`, `items`/`op`) and layers the app never
+reads. The **currently shipped** files are already minified/redacted production
+exports: together they are ~15.7 MB JSON / ~1.9 MB gzip, with shapes containing
+only `bbox`, `closed`, `layer` and `items` and only whitelisted layers kept.
+This page is the workbench for shrinking them safely: it shows what is actually
+in a floor file, makes the redaction steps visible, and exports the result
+through a single pipeline that can grow (whitespace removal, layer whitelist,
+future coordinate rounding / schema compaction) without the single floor and
+campus exports ever diverging.
 
-The same layer whitelist and `stroke` removal are mirrored in the production
-predicates in `campus.mjs` (`isWallLayer`, `isDoorLayer`, `PORTAL_LAYERS`,
-`CLEAR_NAMES`/`FLOOD_NAMES`) and `doorways.mjs`, so an export never drops a
-layer the app reads and never leaves one it doesn't.
+The same unused-field stripping and layer whitelist are mirrored in the
+production predicates in `campus.mjs` (`isWallLayer`, `isDoorLayer`,
+`PORTAL_LAYERS`, `CLEAR_NAMES`/`FLOOD_NAMES`) and `doorways.mjs`, so an export
+never drops a layer the app reads and never leaves one it doesn't.
 
 ## Internals (what to know before changing it)
 

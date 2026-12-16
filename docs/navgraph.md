@@ -6,10 +6,12 @@ Turns one floor's wall segments into a queryable navigation graph and answers
 path queries on it. Exports:
 
 - `buildGraph(walls, doors = [])` → the live graph object (build + query closures).
-- `buildGraphState(walls, doors = [], { passages, mask })` / `graphFromState(state)` →
+- `buildGraphState(walls, doors = [], { mask })` / `graphFromState(state)` →
   the same graph split into
   a **serializable half** (the expensive raster) and a **cheap rehydration half**,
-  so the build can run in a Web Worker.
+  so the build can run in a Web Worker. `doors` is accepted for call-site
+  compatibility but graph topology comes from walls only (doors still feed
+  input hashes/doorways/router).
 
 The graph object exposes `findPath(startLL, endLL)`, the O(1) predicates
 `isWalkable(ll)`, `nearestWalkable(ll, maxRadius)`, `inBounds(ll, marginM)`, and
@@ -35,7 +37,11 @@ The pipeline:
    graph **node**. This is the step that makes the graph small (hundreds, not
    thousands, of nodes) while preserving connectivity.
 3. **Link nodes that can see each other**, capped at `MAX_LINK = 14 m` to bound
-   build time and memory.
+   build time and memory. A **second pass links face-sharing free rectangles**
+   (adjacent horizontally/vertically through free cells with a clear line, with
+   no distance cap) so large open spaces such as atriums or parking decks stay
+   routable across rectangle boundaries; these face edges are appended after
+   the visibility edges.
 4. **Attach + Dijkstra.** A query point attaches to the nodes it can see (via
    short "stubs"), then one Dijkstra yields distance and predecessor arrays from
    which paths are reconstructed.
@@ -58,18 +64,26 @@ bundle (`<buildingId>.nvg.gz`) with:
 - `Float64` node positions,
 - each undirected edge once (CSR over `j > i`),
 - an RLE `blocked` raster,
-- **no edge weights** (recomputed from node positions),
-- **no passages/heading field** (rebuilt lazily).
+- **no edge weights** (recomputed from node positions as needed),
+- **no heading fields/passages** (heading-field feature removed on this branch),
+- in v2 bundles (all shipped bundles), an optional precomputed **same-floor
+  macro-node matrix** in hundredths of a second (`sameFloor`).
 
 The container is `NGB1` + a JSON directory + 8-byte-aligned floor blocks; the
 whole file is gzipped. Each floor block records a `sourceHash` of the wall/door
-inputs, and `buildings-config.json` points at the bundle with a building-level
-`graphUrl` plus per-floor hashes and a building fingerprint. `decodeBundle()` returns compact adjacency; `expandAdjacency()`
-reconstructs exactly the same adjacency order and weights as
-`buildGraphState()` for `graphFromState()`.
+graph inputs, and `buildings-config.json` points at the bundle with a relative
+building-level `graphUrl` plus per-floor hashes and a building fingerprint.
+`decodeBundle()` returns compact upper-triangle CSR adjacency; `graphFromState()`
+consumes that CSR directly and builds reverse adjacency lazily on the first
+path query (no nested `[neighbour, distance]` arrays). Neighbour order is
+canonical ascending incoming-then-outgoing; edge sets/weights/routes match the
+builder (the codec tests compare sorted weight sets because face-sharing edges
+are appended after visibility edges in `buildGraphState()`). `campus.mjs`
+validates a floor's `sameFloor` descriptors and recomputes the matrix when it
+is absent/invalid.
 
-`buildGraphState(walls, doors, { passages: false })` skips the passage build when
-generating a bundle. The default remains `true`.
+There is no passage/heading-field build in `buildGraphState()` or bundle
+rehydration. Bundle generation passes `{ mask }` only.
 
 `mask` is the optional indoor-walkability gate from `walkable.mjs`: a
 `{x0, y0, cell, W, H, data}` raster in the same metre frame, where `data = 1`
@@ -97,6 +111,8 @@ codec API, runtime methods, generation workflow, and validation rules.
   a wall. The particle filter relies on this to avoid piling up along the bbox.
 - `attach` returns *visible* nodes plus stub distances; connection is by
   visibility, so a doorway (an opening in the raster) is how two rooms connect.
+- `buildGraphState()` stats are `{cells, nodes, edges}`; `blockedPercent` was
+  removed on this branch (it was dead-code overhead in `decodeFloor`).
 
 ## See also
 

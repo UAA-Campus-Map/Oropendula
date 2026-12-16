@@ -9,45 +9,82 @@ plain inline script). Serve the `src/` folder statically (e.g.
 Production entry point: **https://uaa-campus-map.net** (the previous hostname
 is retired). Basemap/style and PMTiles assets are served from the same domain.
 
-## `app.html` — the modern "Navigator" frontend
+## `app.html` — the minimal-nav "Navigator" frontend
 
-A single-page, mobile-first Navigator sharing the core routing, PDR and
-search modules with `index.html`, with production-only additions (cached
-navGraph bundles, place search/favorites, Room Pin, interior-door blocking and
-the calibration modal). Presentation: glass surfaces,
-CSS custom properties, light/dark via `prefers-color-scheme`, safe-area insets, a
-top bar (search + floor stepper + status chip), right-edge icon buttons,
-bottom-left action pills, a branded splash (**Arctic Tern / Campus
-Navigation**), and subtle haptics.
+On the `minimal-nav` branch `app.html` is a **two-point route planner**, not
+the full live-navigation Navigator. `const MINIMAL_NAV = true` keeps the core
+routing/PDR/search modules and the retained live-navigation code in the
+bundle, but the GPS/PDR/compass controls, Follow, Room Pin, door blocking,
+calibration modal, first-load tour, heading-lock/particle debug controls and
+automatic prompts are hidden or disabled. The heading-field/snapper feature is
+removed from the codebase entirely. The visible UI is the A/B
+origin-destination workflow, place/room search, dropped pins, floor stepper,
+2D/3D view, route card, Route preference, Share and the branded splash
+(**Arctic Tern / Campus Navigation**). Presentation uses glass surfaces, CSS
+custom properties, light/dark via `prefers-color-scheme`, safe-area insets, and
+subtle haptics. `app.html` loads its config, style, PMTiles archive, worker and
+modules via **relative URLs**, so it can be hosted under a subpath such as
+`/minimal-nav/`.
 
 - **Route preview** is a top-anchored expandable card (`showRoute` →
-  `routePreviewSteps`/`routeStepEl`) with tappable legs that fly the map to where
-  each step happens, instead of the older bottom pill.
-- **Planning a route never changes the floor** and no longer zooms to the
-  destination: it **fits the view to the whole route** (`routeBounds`) and
-  reveals the destination pin even when the destination is on another floor
-  (`destinationRevealed`, kept across floor changes while a route is on screen;
-  a route-less destination pin is re-hidden off-floor). Tapping a
-  route step still flies to that step and switches floor.
-- **Crossing a skybridge automatically changes the displayed floor.** When the
-  live estimate enters a floor joined to the current one by a skybridge portal,
-  the locator rebinds to that building/floor and the floor picker follows. This
-  includes bridges whose two ends are on different floor numbers.
-- **Advanced Settings** is a **modal** (opened by the calibration/menu button,
-  available on desktop and mobile) that holds calibration and the compass/graph
-  controls. Calibration
-  offers three ways to set the step length: *estimate from height*, *calibrate
-  from GPS (outside)* — the `autocal.mjs` flow — and a *guided indoor walk*.
-  The heading bias is applied live but decays by **×0.95 per step whenever the
-  corridor snapper is not locked** (the ±45° trim does not decay). The splash
-  mirrors the live status line while booting.
-- **The guided indoor walk** asks the user to stand outside a doorway and type the
-  room they are in; `findRoom` resolves it, `roomDoorViaRoute` confirms the room's
-  egress door by routing, and `pickIndoorTarget` chooses a same-floor room a short
-  walk away reachable **without passing through another room's door**. Start and
-  end are marked with flags (a green pin and a checkered flag); the route is
-  framed on the map. `recordIndoorWalk` computes `distance / steps` and applies
-  it.
+  `routePreviewSteps`/`routeStepEl`) with a separate chevron toggle and a
+  `From <origin> to <destination>` title. Tappable legs fly the map to where
+  each step happens and switch floors. Distance/time are reported in the status
+  chip and per-step details; the old route-card meta row was removed.
+- **Two-point (A/B) routing.** Two stacked search bars provide the origin
+  (`#origin-input`, green A badge, `#origin-pin`) and destination
+  (`#search-input`, B badge, `#dest-pin`), each with its own Search button and
+  **Drop Pin** button. Either Search button commits both bars: destination
+  search first applies a typed origin, and origin search resolves any typed
+  destination. A destination without an origin produces a pin and the
+  destination card/message ("set a Start Location to route") but **no route**.
+  Origin search resolves places, rooms and buildings, shows its own suggestion
+  dropdown, and clearing the box clears the origin pin.
+- **Search order and suggestions.** Both bars use `places.json` nicknames plus
+  rooms/buildings. Resolution tries the picked suggestion, an exact place name,
+  `<code> <room>`, then `searchRoomsAndBuildings` (bare building codes,
+  building names and room-number prefixes), then a partial place name.
+  Suggestions merge place hits with room/building hits and appear after at
+  least two normalized characters (`SUGGEST_MIN_CHARS = 2`); an empty box shows
+  no favorites list. Existing localStorage favorites are still indexed and
+  starred in suggestions, but the Save/remove control is hidden, and the
+  **Request an Addition** row is a raw `forms.gle` link at the bottom of each
+  suggestion list (no `{name}`/`{place}` prefill).
+- **Floor and camera behavior.** A destination-only search selects the
+  destination's floor and flies to the room; a route with an origin selects the
+  **origin's** floor and frames the whole route with `fitBounds` (no delayed
+  fly-to-origin). Setting an origin with no destination selects the origin
+  floor, and dropped pins use the map-tap floor. Both origin and destination
+  DOM markers remain visible in 2D even when their floor is not selected
+  (`destinationRevealed` is legacy state, not a visibility gate). Tapping a
+  route step still flies to it and switches floor.
+- **Route preference and Advanced Settings.** The settings cog opens the
+  **Advanced Settings** modal directly on its `advanced` screen; in this branch
+  only **Route preference** (`#portal-ignore-select`: both, stairs only, or
+  elevators only, which rebuilds the campus router) and **Show regions
+  (debug)** are visible. Calibration method buttons, heading/walking-model/
+  graph sections and other live-nav debug controls are `hidden`/`.live-nav-only`.
+- **Share Destination.** The Share button moves into the route header when a
+  destination exists. Rooms get a `?code=<building><room>` link and use the Web
+  Share API → Clipboard API → legacy textarea copy fallback, flashing “Link
+  copied”; buildings and dropped pins show the button disabled with the
+  “Only rooms can be shared” tooltip.
+- **2D/3D map presentation.** `createPortalLayer()` creates the route-only
+  `portals` source plus `portal-labels`. In 2D, connector labels read “Stairs
+  to floor N”/“Elevator to floor N”, follow the selected floor, and clicking a
+  connector icon or label switches to the other end's floor. In 3D, all
+  connector labels are shown with directional “stairs, floor x to y” text and
+  lifted offset (clicks are a no-op). Building name/code labels appear at
+  `BUILDING_LABEL_MIN_ZOOM = 15.5`, dark green `#1d6b3c` with no halo, with the
+  ESC label shifted east. Route colours use fixed level hues
+  (`LEVEL_HUES`: red 1, orange 2, green 3, blue 4; basements dark slate); 3D
+  draws a raised green origin pin block matching the 2D marker.
+- **First-load elements are retained but disabled.** `maybeStartTour()` and
+  `autoOpenCalibrationModal()` immediately return under `MINIMAL_NAV`, and the
+  live-navigation controls/calibration/heading/debug/Room-Pin/blocked-door UI
+  is hidden in markup (`hidden` / `.live-nav-only`). The implementations remain
+  for the full Navigator; see *Retained but disabled live-navigation code*
+  below.
 
 ### Room deep links
 
@@ -56,19 +93,23 @@ Navigation**), and subtle haptics.
 floor JSON `ID` (SU, BMH) or the registration id (AS119); a space, hyphen or
 colon between code and room is tolerated (`SU-112`, `SU 112`). On boot the room
 is resolved with the same `splitRoomQuery`/`findRoom` path as search, the app
-switches to the room's floor, flies the map to it and places the destination
-pin there (`destinationRevealed`). **No route is planned** — a cold load has no
-live start position — but the pin persists as the destination. A deep link
-suppresses the first-load tour and the automatic calibration prompt; an unknown
-building/room shows a transient status message and leaves the normal UI.
+switches to the room's floor, flies the map to it, fills the destination bar
+with `<CODE> <room>` and places the destination pin. It also records the
+resolved room as `lastDestHit`, so **adding an origin later immediately plans a
+route without pressing Search again**; a cold load itself still plans no route.
+An unknown building/room shows a transient status message and leaves the
+normal UI. The splash hide regex also watches for those `destination` /
+`unknown building` / `not found` statuses. (Tour/calibration are globally
+disabled by `MINIMAL_NAV`, not only for deep links.)
 
 ### Units
 Internal math is metric. The **UI shows Imperial**: `distanceText` (feet, miles
-past ¼ mile), `stepLenText` (inches), `speedText` (ft/s), and the height
-estimator defaults to **ft·in** with a cm toggle.
+past ¼ mile), `stepLenText` (inches), `speedText` (ft/s). The height estimator
+defaults to **ft·in** with a cm toggle, but the height/step calibration UI is
+hidden in minimal-nav.
 
-Route ETAs use the user's calibrated step length and recent walking cadence for
-walking legs. The scale is:
+Route ETAs still honor a previously stored/calibrated step length and recent
+walking cadence when available (`applyPersonalWalkTime`); the scale is:
 
 ```text
 reference speed = 0.72 m × 1.8 steps/s
@@ -76,10 +117,11 @@ current speed   = stepModel.lengthFor(cadence) × cadence
 seconds        *= reference speed / current speed
 ```
 
-Recent sensor cadence (last ~10 s) is used when available; otherwise the
-model's reference cadence. The router still chooses the route with its nominal
-speeds, so calibration changes the reported time, not the path. Elevator/stairs
-time remains fixed.
+Recent sensor cadence (last ~10 s) is used when present; otherwise the model's
+reference cadence. In minimal-nav there are no active sensor/calibration
+controls to produce fresh cadence, so this mainly affects stored step lengths.
+The router still chooses the route with its nominal speeds, so calibration
+changes reported time, not the path. Elevator/stairs time remains fixed.
 
 ### Floor ids
 
@@ -88,149 +130,103 @@ sort **below** `01`, display as **Basement 1**/**Basement 2**, and map to 3D
 levels `0`/`-1` (ground `01` is level `1`). The floor stepper starts on the
 ground floor even when a building has a basement.
 
-### Room pin
+### Retained but disabled live-navigation code
 
-The right-edge **Locate by room** button places a manual PDR anchor just
-outside a room in the current building. It accepts either a bare room number
-(`211`, defaulting to the current building) or a building code plus room
-(`AS124 211` / `LIB 211`), using the same longest-code matching as the search
-bar. It requires an exact, unique room match. The room's door comes from
-**watershed connectivity** (`watershed.mjs`): the floor is partitioned into room
-and corridor territories from the labels + connector/exit seeds, and a room's
-**doors are the throats (region boundaries)** on its territory. A throat narrower
-than a body (`0.6 m`) is not a door, and doors into rooms smaller than `8 m²`
-(closets/shafts) do not count; **more than one door is refused**
-(`has multiple doors`). Diagonal stair-step fragments of one opening are bridged
-and count once; two openings separated by a wall count separately. The user is
-placed **0.5 m beyond that throat** into the
-neighbouring region, continuing the line from the room's label through the throat;
-if that line hits a wall it falls back to the nearest walkable point. The pin is
-always walkable.
+The full live-navigation Navigator UI remains in `app.html` and is active on
+`main`/full builds, but on this branch `MINIMAL_NAV = true` hides or disables
+it. The hidden controls include `#location-btn` (GPS), `#anchor-btn` (“I’m
+Here”), `#room-pin-btn`, `#block-door-btn`, `#follow-btn`, all three
+calibration-method buttons, and the `.live-nav-only` Advanced Settings
+sections (heading, walking model, graph, debug). `maybeStartTour()` and
+`autoOpenCalibrationModal()` return immediately. The underlying implementations
+still exist and are worth keeping documented for the full UI:
 
-When a floor cannot be segmented (no walls/labels), Room Pin falls back to
-**routing** from the label to **6 seeded-random other rooms on the same floor**
-and taking the **first doorway each route crosses** (majority first hop; distinct
-first doors ≥ 2 m apart are multiple doors; the door must be within 15 m).
-
-Door *crossing* is tolerant (`geo.crossBarrier` + `geo.nearestApproach`): a
-doorway's barrier is the wall gap, but the navGraph passage is carved at the
-door leaf midpoint, so a route often threads the opening a few decimetres to the
-side of the barrier. A door counts as crossed when the route crosses the
-barrier's line (±0.4 m past the jamb) **or** passes within 0.815 m (the ADA
-minimum clear door width, 32 in) of the barrier segment through its opening. The
-same rule backs interior-door detection for **blocked doors**.
-
-### Blocked doors/staircases
-
-The red crossed-circle button opens **Mark door blocked?**. Confirming blocks
-the next exterior door, interior door or staircase on the current route for
-this session and re-plans from the same origin/destination. Interior doors are
-wall-aligned barriers, so blocking one removes that opening without blocking
-other doors. Blocked portals are passed to
-`campusRouter.route(..., {avoidPortals})`; the session-wide block set applies to
-every later route until reload, and there is deliberately no unblock UI.
-
-### First-load tour
-
-The first visit is a guided tour, not a separate calibration popup followed by
-spotlights. It runs in this order:
-
-1. **Welcome** large modal: “UAA Campus Map”, a one-line explanation, and
-   “Is this your first time using the app?”. **Yes, tutorial please** continues
-   the tour; **No, skip tutorial** closes it and records completion.
-2. **How positioning works** large modal: GPS outdoors; step counting indoors;
-   the next screen calibrates the step length.
-3. **Calibration page**: opens the real calibration modal (height estimate,
-   GPS auto-calibration, or guided indoor walk). Closing calibration resumes the
-   tour at the correction page.
-4. **Correcting your position** large modal: pins and the room search tool.
-5. **Interface spotlight**, starting with the location pin (“I’m Here”) and
-   Room Pin, then search, GPS, Follow, 2D/3D, blocked-door and Advanced Settings
-   (the menu button). The floor-picker step is last and spells out that the
-   picker must match the floor the user is actually on; that help text is also on
-   the control itself.
-6. **Summary** large modal with three numbered steps: set your position, input
-   your destination, and correct your position/floor as necessary (on desktop
-   the third is dropped: a stationary desktop user does not drift). The
-   spotlight’s final **“Next →”** opens this page; **“Start navigating”**
-   closes it.
-
-The **Next button has a deliberate cooldown** so a rapid tap cannot skip several
-screens: it is disabled (greyed out) for **2.5 s after each big modal page
-appears** and **1 s after each spotlight step appears** (the cooldown starts when
-the screen is shown, so it is preserved however the screen was reached — e.g. the
-calibration flow handing back to the correction page).
-
-Every modal page and spotlight step has a **← Back** control, except Welcome,
-where the secondary button is **No, skip tutorial**. It steps through the
-spotlight in reverse and back to the last intro page from the first spotlight
-step, and from the summary it returns to the last spotlight step. When reversing
-through the intro, the calibration entry is skipped — that screen is the real
-calibration modal, not a page to reopen — so “correcting yourself” steps back to
-“how positioning works”. Back has no cooldown (Next keeps its own).
-
-Every tour screen — the large modals, the calibration modal header, the
-spotlight, and the summary — shows **“Step n of m”** in the same sequence.
-Completion stores `interface-tour` in `localStorage`, so the tour does not
-reappear. Returning users who skipped calibration are still prompted separately
-by `autoOpenCalibrationModal()`.
-
-**Desktop/laptop variant.** Positioning is a phone/tablet feature, so a desktop
-skips pages 2–4 (GPS, calibration, correcting yourself), the GPS spotlight step,
-and the GPS control itself (`#location-btn` is hidden; the manual pin and room
-search are the position inputs). Steps are renumbered contiguously from the
-filtered lists, so the desktop tour is Welcome → the remaining spotlight steps →
-Summary, and the summary drops its third item (correct position/floor while
-walking), leaving two. Detection is capability-based (`isDesktopDevice()`): **no** touch
-points / `ontouchstart` **and** `(any-hover: hover) and (any-pointer: fine)`.
-Touch wins, so tablets (including iPadOS reporting Macintosh, and tablets with a
-trackpad) and touch laptops keep the full tour. The same predicate suppresses
-`autoOpenCalibrationModal()` — the old `min-width: 900px` check wrongly treated
-landscape tablets as desktop and narrow desktop windows as mobile. A desktop can
-still open calibration manually from Advanced Settings.
+- **Room pin.** The **Locate by room** flow accepts a bare room number or
+  `<building-code> <room>`, requires an exact unique room, derives the room's
+  door from watershed throats (narrow throats `<0.6 m` and rooms `<8 m²` are
+  rejected; multiple doors are refused), and places a manual PDR anchor 0.5 m
+  beyond the throat, falling back to the nearest walkable point if that line
+  hits a wall. When a floor cannot be watershed-segmented, it falls back to
+  routing from the label to 6 seeded-random same-floor rooms and taking the
+  majority first doorway crossed. Door-crossing tests use the tolerant
+  `geo.crossBarrier` + `geo.nearestApproach` rule (barrier line ±0.4 m or within
+  0.815 m, the 32 in ADA clear width); the same rule backs interior-door
+  detection. The implementation is still tested even though the button is
+  hidden in minimal-nav.
+- **Blocked doors/staircases.** The modal blocks the next exterior door,
+  interior door or staircase on the current route for the session and re-plans
+  through `campusRouter.route(..., {avoidPortals})`; interior doors are
+  wall-aligned barriers. The block set lasts until reload and has no unblock UI.
+  The button is hidden in minimal-nav.
+- **First-load tour and guided calibration.** The first-visit tour (Welcome →
+  How positioning works → calibration modal → Correcting your position →
+  interface spotlight → Summary), its Next-button cooldown, Back controls,
+  “Step n of m” counters, and localStorage `interface-tour` completion remain
+  implemented but never start in minimal-nav. Calibration still supports height
+  estimate, GPS auto-calibration (`autocal.mjs`) and a guided indoor walk
+  (start/end flags, `recordIndoorWalk` computing distance/steps); heading
+  calibration/trim still composes base bias + ±45° trim (the old corridor
+  snapper decay is gone with the heading field), and
+  sensor-permission-on-method-choice belongs to that hidden UI. The
+  capability-based `isDesktopDevice()` predicate still hides phone-only
+  controls on desktop, but with the tour and calibration prompts disabled this
+  has no first-run wizard effect in minimal-nav.
+- **Live positioning/debug.** Live PDR/GPS estimates, skybridge floor
+  auto-switching, the accuracy radius/particle cloud and heading-lock debug
+  control remain in the retained code; they are not user-reachable in
+  minimal-nav. The **Show regions (debug)** toggle is the one debug control
+  still visible (see below). The heading-field overlay/snapper implementation
+  and `headingfield.mjs` have been removed.
 
 ### Notable internals
-- **Debug region overlay:** Advanced Settings → **Compass & graph** → *Debug* →
-  **Show regions (debug)** paints the watershed room/corridor territories in 4
-  colours over the selected floor (`watershed.mjs`). Only cells the navGraph can
-  actually walk are coloured — walls, clearance, courtyards and outside bands
-  stay transparent. Visual aid only — no labels or boundaries, off by default,
-  hidden in 3D.
-- **Debug heading field:** Advanced Settings → **Compass & graph** → *Debug* →
-  **Show heading field (debug)** samples the selected floor's heading field on a
-  2 m grid and draws its top three allowed bearings as short lines through each
-  sample, coloured by confidence (grey 0.1 → amber 0.3 → green 0.6). A second
-  pass adds graph nodes in passages narrower than 1.25 m, where clearance leaves
-  too thin a walkable strip for the 2 m grid to hit. The grid background is
-  green where the field passes the snapper's confidence gate and amber where a
-  direction exists but is too weak to use, so the corrected area is visible at a
-  glance. The field weights long near passages (the corridor axis) and scores
-  confidence by how much of the surrounding walking mass agrees with it, so
-  corridors show a strong line and open rooms stay weak; the overlay and the
-  snapper use the same per-plan fields.
-- **Debug heading lock:** Advanced Settings → **Compass & graph** → *Debug* →
-  **Lock rotation to heading (debug)** keeps the camera bearing on the live
-  compass heading in both 2D and 3D, with or without Follow. Follow's rAF loop
-  honours the flag; otherwise the bearing is nudged from the heading stream
-  (throttled to 20 Hz). Rotation gestures are disabled while locked, and
-  turning it off returns 2D to north-up. Session-only, off by default.
-- The live position indicator is the **accuracy radius** (`location-radius`
-  fill/outline), drawn from the particle filter's own RMS spread
-  (`est.spreadM`, so it shrinks as the cloud converges), falling back to
-  `est.accuracyM` for GPS-only estimates. Radius is clamped 0.75–80 m. The PDR
-  particle cloud (`pdr-particles`) is a **debug overlay**, off by default:
-  Advanced Settings → Debug → *Show particle cloud (debug)*.
+- **Debug region overlay:** Advanced Settings → **Show regions (debug)** paints
+  the watershed room/corridor territories in 4 colours over the selected floor
+  (`watershed.mjs`). Only cells the navGraph can actually walk are coloured —
+  walls, clearance, courtyards and outside bands stay transparent. Visual aid
+  only — no labels or boundaries, off by default, hidden in 3D. This is the one
+  debug toggle still visible/reachable in minimal-nav.
+- **Retained live-nav debug controls:** Heading rotation lock (20 Hz bearing
+  nudges, rotation gestures disabled while locked) and the particle cloud
+  remain implemented but their `.live-nav-only` controls are hidden in
+  minimal-nav. The live position accuracy radius (`location-radius`, clamped
+  0.75–80 m, from RMS spread / GPS accuracy), `positionSeeded` re-routing guard
+  and skybridge auto-floor switching also belong to that dormant
+  live-navigation path.
+- **Boot/loading and module preloads:** `app.html` preloads every statically
+  imported local module with `<link rel="modulepreload">`; the list is manual,
+  so update it when the import graph changes. It no longer loads the Turf CDN
+  script — small geometry (accuracy discs, the 3D avatar disc, heading and
+  wall line features) is built with the local `discRing` helper and plain
+  GeoJSON Features. (`index.html` still uses Turf for its calibration walk.)
+  The splash mirrors the live status line and hides when the status matches
+  ready/fail/no walls/error/destination/unknown building/not found (or after
+  its 20 s timeout). Floor loading yields in ~16 ms time slices
+  (`scheduler.yield()` with MessageChannel fallback) so the status can paint
+  without stacking one clamped timer per floor; after the last floor the app
+  shows **`Preparing map...`** and waits two animation frames before the
+  synchronous campus-router build and map setup block the main thread, so the
+  final status is displayed instead of leaving the splash frozen on the last
+  floor count. The extruded 3D structure source/layers are built lazily by
+  `ensureStructure3D()` on the first 3D toggle, not during 2D boot.
 - **Cached graphs:** boot fetches each building's `graphUrl` bundle in parallel,
-  gunzips/decodes it, and rehydrates a `graphFromState` graph. Each floor block
-  stores a `sourceHash` of the wall/door inputs; a missing, corrupt,
+  gunzips/decodes it, and builds a **CSR-native** `graphFromState` graph
+  directly from the bundle's `adjOffsets`/`adjNeighbors`; reverse CSR rows are
+  built lazily per floor on the first path query (no eager nested-array
+  expansion). Each floor block stores a `sourceHash` of the wall/door inputs
+  and, for v2 bundles, an optional precomputed `sameFloor` macro-node matrix;
+  `buildCampusRouter` validates the matrix descriptors and falls back to one
+  attach + Dijkstra per macro node when absent/invalid. A missing, corrupt,
   building-mismatched, or hash-mismatched bundle falls back to the
-  worker/synchronous on-device build for that floor. Passages/heading fields
-  are built lazily when the locator first needs compass directions near a plan.
-- `positionSeeded` suppresses the live marker and re-routing until an absolute
-  source (GPS, "I'm Here", or a finished calibration) has seeded the cloud — the
-  boot seed at the map centre is a guess and must not move the map.
-- Map layers: `campus-3d*` (extruded structure/route/avatar), `pdr-particles`,
-  `location-heading`, `portals`, plus the OSM basemap.
+  worker/synchronous on-device build for that floor. Heading fields/passages
+  are removed entirely.
+- **Share link behavior:** `?code=` links are offered only when the destination
+  is a resolved room; buildings/pinned points show Share disabled with the
+  “Only rooms can be shared” tooltip. Copy feedback flashes “Link copied” and
+  failures are reported in the status line.
+- Map layers: `campus-3d*` (extruded structure/route/avatar), `navigation-route`
+  and `navigation-route-ghost`, `portals`, `portal-labels`, `building-labels`,
+  `pdr-particles`, `location-heading`, `location-radius`,
+  per-floor `*-walls`/`*-roomnumbers`, plus the OSM basemap.
 
 ## `index.html` — the original demo
 
@@ -238,7 +234,10 @@ The older desktop-friendly UI, sharing the core routing/PDR modules but **not**
 the app’s cached-bundle boot, place/favorites features, Room Pin, interior-door
 blocking or calibration modal. It retains the line-walk "Calibrate walking
 model" panel. `?dev=1` reveals the developer "Find Path" button; the particle cloud is the
-production position indicator and is shown regardless.
+production position indicator and is shown regardless. Unlike `app.html` and
+`import-v2.html`, it still uses root-absolute module/asset URLs and CDN-hosted
+style/PMTiles paths, so it requires root hosting. It still loads the Turf CDN
+script for its calibration walk.
 
 ### Archived demos
 
@@ -259,7 +258,10 @@ The Deploy section also generates per-building navGraph bundles
 (`<buildingId>.nvg.gz`). Generating a bundle sets that building's `graphUrl` in
 `buildings-config.json`; the bundle is gzipped and contains every floor in the
 building. Use the current-building button for one bundle or "Download all
-navgraph bundles" for a full regeneration.
+navgraph bundles" for a full regeneration. **v1 `import.html` still writes
+leading-slash config URLs and does not append v2 same-floor matrices**;
+`import-v2.html` is the production bundle generator for relative URLs and
+cached same-floor matrices.
 
 **Walkable (flood):** before each floor's graph is built, the tool floods the
 outside from the wall-bbox ring, seals interior doorways, exterior exits and
@@ -296,7 +298,11 @@ A six-step redesign of the authoring tool:
 6. **Artifacts** — preflight all affected floors, generate bundles, and download
    one ZIP with `buildings-config.json`, `osm-paths.json`, changed `.nvg.gz`
    bundles, **all floor JSONs for the affected buildings**, a manifest, and
-   apply instructions.
+   apply instructions. Bundle generation runs `computeSameFloorMatrices` and
+   appends v2 `sameFloor` matrices on a best-effort basis (failure leaves the
+   blocks without a matrix); config URLs are normalized relative. The
+   "Download all navgraph bundles" action is also a single
+   `oropendula-navgraphs-<stamp>.zip` with a manifest.
 
 Every step has an **Advanced** `<details>` block, so all v1 controls remain
 available. The Building step's advanced **floor offset** shifts a building's
@@ -329,12 +335,12 @@ building and floor or drop any floor JSON; it draws every shape (line, polyline,
 arc, circle, ellipse) in black at the floor's registered placement, shows every
 `text_lines` label, offers a per-layer show/hide checklist, and prints every
 top-level field of the file plus live counts. Two buttons export the JSON
-through a shared size-reduction pipeline — remove the unused per-shape `stroke`
-RGB tuple, drop shapes on layers the production app never reads (the whitelist
-mirrors `isWallLayer`/`isDoorLayer`/`PORTAL_LAYERS`/`FLOOD_NAMES` in
-`campus.mjs`), and minify with no indentation — either the displayed floor or
-the whole campus as one zip (`export all json`, plus `buildings-config.json`).
-See [`floorjson.md`](floorjson.md).
+through a shared size-reduction pipeline — remove unused per-shape fields
+(`stroke`, `fill`, `width`, `wall_fix`), drop shapes on layers the production
+app never reads (the whitelist mirrors `isWallLayer`/`isDoorLayer`/
+`PORTAL_LAYERS`/`FLOOD_NAMES` in `campus.mjs`), and minify with no indentation
+— either the displayed floor or the whole campus as one zip (`export all json`,
+plus `buildings-config.json`). See [`floorjson.md`](floorjson.md).
 
 ## `places.html` — the places admin page
 
@@ -367,7 +373,7 @@ and it paints the room/corridor territories in 4 colours, with:
 
 It is a debugging aid for door/region behaviour, not a production entry point.
 The same colouring is available inside `app.html` behind **Advanced Settings →
-Compass & graph → Debug → Show regions (debug)**.
+Show regions (debug)**.
 
 ## See also
 

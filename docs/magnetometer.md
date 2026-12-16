@@ -21,8 +21,8 @@ Everything is in microtesla (µT). Earth's total field is ~25–65 µT
 (~50 µT in Southcentral Alaska); a phone's own offset can be a large fraction
 of that.
 
-Exports: `MagneticFieldTracker`, `MagnetometerCalibration`,
-`tiltCompensatedHeading`, `magnitude`.
+Exports: `MagneticFieldTracker`, `MagnetometerCalibration` (including static
+`fromJSON(json)` restore), `tiltCompensatedHeading`, `magnitude`.
 
 ## Theory & why
 
@@ -35,7 +35,9 @@ field magnitude and flags `disturbed` when:
   top of steel / the reading is broken; or
 - `|B|` deviates from its own recent **median** by more than `deviationFrac`
   (15%, `offset`); or
-- two consecutive samples jump more than `maxRateUT` (12 µT, `spike`).
+- two consecutive inter-sample jumps exceed `maxRateUT` (12 µT, `spike`, with
+  `rateSamples = 2`). Spike is only evaluated when no weak/strong/offset reason
+  was already set.
 
 The median (not the mean) keeps one bad reading from moving the reference, and
 a long gradual distortion does not permanently desensitise the detector. When
@@ -51,8 +53,8 @@ catches a purely directional offset that leaves the magnitude intact.
 A *locally consistent* distortion — a corridor whose rebar bends the field 15°
 along its whole length — produces no change over time. The rate gate sees
 nothing and a one-time iron fit cannot remove a field that varies with position.
-No phone fusion fixes that: the floor plan (heading field) and GPS course remain
-the only absolute witnesses. The plan and docs say so explicitly.
+No phone fusion fixes that: the floor plan geometry and GPS course remain the
+only absolute references. The plan and docs say so explicitly.
 
 ### Iron calibration (`MagnetometerCalibration`)
 
@@ -72,7 +74,9 @@ not `ok`.
 
 Soft iron is deliberately the diagonal approximation, not a full 9-parameter
 ellipsoid: it removes the dominant distortion, cannot easily overfit, and has
-no dependencies. `correct()` applies the fit (or identity).
+no dependencies. `correct(sample, fit?)` applies the fit (or identity; optional
+external fit) and tracks `sampleCount`. `MagnetometerCalibration.fromJSON()`
+restores a saved fit.
 
 The fit is per **device + case + hold** (hand vs pocket vs watch) and can go
 stale mid-session, so treat it as a session-refreshable prior, never truth.
@@ -90,11 +94,14 @@ top   = (0,1,0) - ((0,1,0)·up) up
 heading = atan2(top·east, top·north)
 ```
 
-The result is relative to **magnetic** north; add declination (`+15.4°` at
-Anchorage, WMM2025 — exported as `DECLINATION_E_DEG` in `motion.mjs`). Returns
-null when the attitude is unusable (field parallel to up, or the phone pointing
-straight up/down), so callers keep the previous heading instead of publishing
-nonsense.
+Signature: `tiltCompensatedHeading(mag, up, declinationRad = 0)` → `{ heading,
+magneticHeading, dipDeg, horizontalUT }` or null. `heading` is true-north when
+`declinationRad` is passed (the function adds declination internally);
+`magneticHeading` remains the magnetic bearing. Callers should **not** add
+declination again. `+15.4°` at Anchorage (WMM2025) is exported as
+`DECLINATION_E_DEG` in `motion.mjs`, which passes it in here. Returns null when
+the attitude is unusable (field parallel to up, or the phone pointing straight
+up/down), so callers keep the previous heading instead of publishing nonsense.
 
 ## Implementation notes / invariants
 
@@ -121,5 +128,4 @@ degenerate) and the `createMotion` raw-mag wiring against a fake
 ## See also
 
 - [`motion.md`](motion.md) — the fusion core that consumes these signals.
-- [`headingfield.md`](headingfield.md) — the magnetic-free direction reference.
 - [`locate.md`](locate.md) — heading uncertainty in the particle filter.

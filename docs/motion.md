@@ -8,8 +8,10 @@ It is pure, testable code; the browser wiring is one small function.
 
 Exports: `StepDetector`, `HeadingTracker`, `StepLengthModel`, `WalkCalibrator`,
 `sensorSupport`, `headingFromOrientation`, `createMotion`, `worldYawRate`,
-`DECLINATION_E_DEG`, and the angle helpers `wrapAngle`, `shortestDelta`,
-`clamp`.
+`DECLINATION_E_DEG`, and the angle helpers/constants `TWO_PI`, `wrapAngle`,
+`shortestDelta`, `clamp`. `HeadingTracker` also exposes `noteStep`,
+`setMagneticDisturbance`, `courseError`, `calibrate`, `staleness` and
+`headingSigmaRad`.
 
 ## Theory & why
 
@@ -53,11 +55,13 @@ carries it between samples **and through magnetic disturbances**. Since the
 fusion work this is a complementary filter, not the old "bridge only while the
 compass is stale" rule:
 
-- **Continuous gyro integration.** Every gyro sample advances the fused heading
-  (and a shadow prediction) by the bias-corrected yaw rate. `worldYawRate`
-  rotates DeviceMotion's device-frame rate into the world frame using the
-  attitude (`beta`/`gamma`) — integrating `rotationRate.alpha` alone is only
-  correct when the phone is flat.
+- **Continuous gyro integration (except idle freeze).** Every non-idle gyro
+  sample advances the fused heading (and a shadow prediction) by the
+  bias-corrected yaw rate. `worldYawRate` rotates DeviceMotion's device-frame
+  rate into the world frame using the attitude (`beta`/`gamma`) — integrating
+  `rotationRate.alpha` alone is only correct when the phone is flat. After
+  `idleFreezeS = 2.0` seconds without a step, integration (and gyro bias
+  learning) pauses until movement resumes.
 - **Consistency gate.** A compass sample is accepted only when it agrees with
   the gyro prediction within `compassTol` plus a turn-lag budget. The budget
   uses a **recent-peak turn rate** (`_rateLag`, decaying over `rateLagTauS`),
@@ -74,7 +78,8 @@ compass is stale" rule:
 - **Degradation ladder.** `headingSigmaRad` widens with time-since-trust and is
   fed to the particle filter; after `maxUntrustedS` a doubtful absolute compass
   is re-accepted (a drifting gyro-only heading is worse). The app additionally
-  re-biases from GPS course outdoors and the heading field indoors.
+  re-biases from GPS course outdoors; the old indoor heading-field snap was
+  removed from the frontends.
 - **Magnetic disturbance.** `createMotion` can feed
   `HeadingTracker.setMagneticDisturbance()` from `magnetometer.mjs`
   (`MagneticFieldTracker`), the fast magnitude-based signal. The two gates
@@ -114,8 +119,10 @@ and ML-free, aimed at the 4–5 m accuracy target. The base is what calibration
 ## `createMotion` and sensor permissions
 
 `createMotion(opts)` wires `devicemotion`/`deviceorientation` listeners to the
-classes and returns `{ start, stop, detector, heading, support, ... }`. `start()`
-is async and handles the iOS user-gesture permission.
+classes and returns `{ start, stop, detector, heading, support, fieldTracker,
+magnetometer, ironCalibration, setIronCalibration, running, headingMode,
+headingSource, declinationRad, setHeadingMode, ... }`. `start()` is async and
+handles the iOS user-gesture permission.
 
 **The permission gotcha (fixed).** iOS exposes `DeviceMotionEvent.requestPermission`
 and `DeviceOrientationEvent.requestPermission`. The original code awaited the
@@ -127,9 +134,12 @@ single "Motion & Orientation Access" prompt enables both), and guard against
 concurrent `start()` calls so a second call joins the in-flight request instead
 of re-prompting.
 
-The calibration UI now requests sensors when the user **chooses a calibration
-method**, not when the modal is merely opened. That keeps the request inside the
-method-choice tap, which is the user gesture iOS requires.
+In the full Navigator the calibration UI requests sensors when the user
+**chooses a calibration method**, not when the modal is merely opened. That
+keeps the request inside the method-choice tap, which is the user gesture iOS
+requires. On this branch `MINIMAL_NAV = true` hides the calibration method
+buttons and opens Advanced Settings directly; the modal/tour are not reachable
+from the minimal-nav UI.
 
 ## Implementation notes / invariants
 

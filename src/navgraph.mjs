@@ -18,7 +18,6 @@
  * nothing while still reporting success.
  */
 
-import { buildPassages, makeHeadingField } from './headingfield.mjs';
 import { segmentsIntersect } from './geo.mjs';
 
 /** Body clearance from walls, metres. */
@@ -70,10 +69,10 @@ function metresPerDeg(lat) {
  *        [[lon,lat],[lon,lat]] arrays. Pass the raw wall *lines* - this
  *        module does its own clearance buffering, so do not pre-buffer.
  *        The DXF-to-lon/lat conversion stays in the caller.
- * @param {number[][]} [doors] - doorway midpoints in lon/lat.
- * @param {{passages?: boolean}} [opts] - set `passages: false` when the
- *        serialised bundle does not need the heading-field passages. Defaults
- *        to true, preserving the existing app/worker behaviour.
+ * @param {number[][]} [doors] - accepted for call-site compatibility; graph
+ *        topology comes from walls only (doors still feed input hashes/doorways).
+ * @param {{mask?: object}} [opts] - optional indoor-walkability mask from
+ *        `walkable.mjs`.
  * @returns {{findPath: Function, nodes: number[][][], stats: object,
  *            isWalkable: Function, nearestWalkable: Function}}
  *          - findPath: Function to compute path between two (lon,lat) points
@@ -116,7 +115,7 @@ function makeClearLine(blocked, W, H, OX, OY) {
   };
 }
 
-export function buildGraphState(walls, doors = [], { passages: buildPassagesEnabled = true, mask = null } = {}) {
+export function buildGraphState(walls, doors = [], { mask = null } = {}) {
   const t0 = performance.now();
 
   // Normalise the three shapes callers have in circulation. Guessing wrong
@@ -336,14 +335,10 @@ export function buildGraphState(walls, doors = [], { passages: buildPassagesEnab
   };
   if (missed) console.warn('navgraph: raster has holes', stats.rasterHoles);
 
-  // --- allowed compass directions (the "heading field") -------------------
-  // Every graph edge and every interior doorway becomes a bearing-bearing
-  // segment. Built here so it rides the same worker pass as the graph; see
-  // headingfield.mjs for how it is queried and snapped.
-  const doorsM = (doors || []).map(toM);
-  const passages = buildPassagesEnabled ? buildPassages(nodes, adj, doorsM, segments) : null;
-
-  return {origin, scale, OX, OY, W, H, nodes, adj, blocked, stats, passages};
+  // `doors` is accepted for call-site compatibility; graph topology comes
+  // from walls only. Door geometry still feeds input hashes, doorways and the
+  // campus router.
+  return {origin, scale, OX, OY, W, H, nodes, adj, blocked, stats};
 }
 
 /**
@@ -351,12 +346,56 @@ export function buildGraphState(walls, doors = [], { passages: buildPassagesEnab
  * serializable state returned by buildGraphState. Output is exactly what
  * buildGraph() returns for the same walls.
  */
-export function graphFromState({origin, scale, OX, OY, W, H, nodes, adj, blocked, stats, passages}) {
+export function graphFromState({origin, scale, OX, OY, W, H, nodes, adj = null, adjOffsets = null, adjNeighbors = null, blocked, stats}) {
   const mLon = scale.lon, mLat = scale.lat;
   const toM = ([lon, lat]) => [(lon - origin.lon) * mLon, (lat - origin.lat) * mLat];
   const toLL = ([x, y]) => [origin.lon + x / mLon, origin.lat + y / mLat];
   const clearLine = makeClearLine(blocked, W, H, OX, OY);
   const toBarriers = (barriers) => (barriers ?? []).map(([a, b]) => [toM(a), toM(b)]);
+
+  // Adjacency is CSR-native for decoded bundles: `adjOffsets`/`adjNeighbors`
+  // store the upper triangle once. Reverse rows (lower neighbours) are built
+  // lazily on the first path query, preserving the old canonical order
+  // (incoming ascending, then outgoing ascending) without allocating nested
+  // [neighbor, distance] arrays. The rare legacy buildGraphState() path still
+  // passes nested `adj`; normalize it once to a full directed CSR.
+  let fullOffsets = null, fullNeighbors = null;
+  let upperOffsets = adjOffsets, upperNeighbors = adjNeighbors;
+  let reverseOffsets = null, reverseNeighbors = null;
+  if (!upperOffsets || !upperNeighbors) {
+    if (!adj) throw new Error('navgraph: graphFromState requires adj or CSR adjacency');
+    const n = nodes.length;
+    const offsets = new Uint32Array(n + 1);
+    let total = 0;
+    for (let i = 0; i < n; i++) { offsets[i] = total; total += adj[i].length; }
+    offsets[n] = total;
+    const neighbors = new Uint32Array(total);
+    let k = 0;
+    for (let i = 0; i < n; i++) for (const [j] of adj[i]) neighbors[k++] = j;
+    fullOffsets = offsets;
+    fullNeighbors = neighbors;
+  }
+  function ensureReverseCSR() {
+    if (reverseOffsets) return;
+    const n = nodes.length;
+    const revOffsets = new Uint32Array(n + 1);
+    for (let i = 0; i < n; i++) {
+      for (let k = upperOffsets[i]; k < upperOffsets[i + 1]; k++) {
+        revOffsets[upperNeighbors[k] + 1]++;
+      }
+    }
+    for (let i = 0; i < n; i++) revOffsets[i + 1] += revOffsets[i];
+    const revNeighbors = new Uint32Array(revOffsets[n]);
+    const cursor = revOffsets.slice();
+    for (let i = 0; i < n; i++) {
+      for (let k = upperOffsets[i]; k < upperOffsets[i + 1]; k++) {
+        const j = upperNeighbors[k];
+        revNeighbors[cursor[j]++] = i;
+      }
+    }
+    reverseOffsets = revOffsets;
+    reverseNeighbors = revNeighbors;
+  }
 
   // --- 4 & 5. attach the clicks, then Dijkstra ----------------------------
   /**
@@ -408,6 +447,7 @@ export function graphFromState({origin, scale, OX, OY, W, H, nodes, adj, blocked
       }
     }
     if (!from.length) return null;               // click buried in a wall
+    if (!fullOffsets) ensureReverseCSR();
 
     // Dijkstra's algorithm
     const cost = new Float64Array(n).fill(Infinity); // shortest path cost to each node
@@ -436,14 +476,32 @@ export function graphFromState({origin, scale, OX, OY, W, H, nodes, adj, blocked
         if (total < bestTotal) { bestTotal = total; goal = u; }
       }
       if (cost[u] >= bestTotal) break;
-      // Relax adjacent edges
-      for (const [v, w] of adj[u]) {
-        if (crossesBarrier(nodes[u], nodes[v], bsegs)) continue;
-        const nd = cost[u] + w;
-        if (nd < cost[v]) {
-          cost[v] = nd;
-          prev[v] = u;
-          open.push(v, nd);
+      // Relax adjacent edges. Preserve canonical order: incoming lower-node
+      // neighbors first, then outgoing higher-node neighbors.
+      const baseCost = cost[u];
+      const ux = nodes[u][0], uy = nodes[u][1];
+      if (fullOffsets) {
+        for (let k = fullOffsets[u]; k < fullOffsets[u + 1]; k++) {
+          const v = fullNeighbors[k];
+          if (crossesBarrier(nodes[u], nodes[v], bsegs)) continue;
+          const dx = nodes[v][0] - ux, dy = nodes[v][1] - uy;
+          const nd = baseCost + Math.sqrt(dx * dx + dy * dy);
+          if (nd < cost[v]) { cost[v] = nd; prev[v] = u; open.push(v, nd); }
+        }
+      } else {
+        for (let k = reverseOffsets[u]; k < reverseOffsets[u + 1]; k++) {
+          const v = reverseNeighbors[k];
+          if (crossesBarrier(nodes[u], nodes[v], bsegs)) continue;
+          const dx = nodes[v][0] - ux, dy = nodes[v][1] - uy;
+          const nd = baseCost + Math.sqrt(dx * dx + dy * dy);
+          if (nd < cost[v]) { cost[v] = nd; prev[v] = u; open.push(v, nd); }
+        }
+        for (let k = upperOffsets[u]; k < upperOffsets[u + 1]; k++) {
+          const v = upperNeighbors[k];
+          if (crossesBarrier(nodes[u], nodes[v], bsegs)) continue;
+          const dx = nodes[v][0] - ux, dy = nodes[v][1] - uy;
+          const nd = baseCost + Math.sqrt(dx * dx + dy * dy);
+          if (nd < cost[v]) { cost[v] = nd; prev[v] = u; open.push(v, nd); }
         }
       }
     }
@@ -502,15 +560,36 @@ export function graphFromState({origin, scale, OX, OY, W, H, nodes, adj, blocked
     for (const {node, dist: w} of attached) {
       if (w < dist[node]) { dist[node] = w; open.push(node, w); }
     }
+    if (open.size && !fullOffsets) ensureReverseCSR();
     while (open.size) {
       const u = open.pop();
       if (done[u]) continue;
       done[u] = 1;
       const du = dist[u];
-      for (const [v, w] of adj[u]) {
-        if (crossesBarrier(nodes[u], nodes[v], bsegs)) continue;
-        const nd = du + w;
-        if (nd < dist[v]) { dist[v] = nd; prev[v] = u; open.push(v, nd); }
+      const ux = nodes[u][0], uy = nodes[u][1];
+      if (fullOffsets) {
+        for (let k = fullOffsets[u]; k < fullOffsets[u + 1]; k++) {
+          const v = fullNeighbors[k];
+          if (crossesBarrier(nodes[u], nodes[v], bsegs)) continue;
+          const dx = nodes[v][0] - ux, dy = nodes[v][1] - uy;
+          const nd = du + Math.sqrt(dx * dx + dy * dy);
+          if (nd < dist[v]) { dist[v] = nd; prev[v] = u; open.push(v, nd); }
+        }
+      } else {
+        for (let k = reverseOffsets[u]; k < reverseOffsets[u + 1]; k++) {
+          const v = reverseNeighbors[k];
+          if (crossesBarrier(nodes[u], nodes[v], bsegs)) continue;
+          const dx = nodes[v][0] - ux, dy = nodes[v][1] - uy;
+          const nd = du + Math.sqrt(dx * dx + dy * dy);
+          if (nd < dist[v]) { dist[v] = nd; prev[v] = u; open.push(v, nd); }
+        }
+        for (let k = upperOffsets[u]; k < upperOffsets[u + 1]; k++) {
+          const v = upperNeighbors[k];
+          if (crossesBarrier(nodes[u], nodes[v], bsegs)) continue;
+          const dx = nodes[v][0] - ux, dy = nodes[v][1] - uy;
+          const nd = du + Math.sqrt(dx * dx + dy * dy);
+          if (nd < dist[v]) { dist[v] = nd; prev[v] = u; open.push(v, nd); }
+        }
       }
     }
     return {dist, prev};
@@ -598,14 +677,8 @@ export function graphFromState({origin, scale, OX, OY, W, H, nodes, adj, blocked
     return null;
   }
 
-  // Allowed compass directions (see headingfield.mjs). Rehydrated here as a
-  // spatial index over the serialised passages so queries stay cheap.
-  const headingField = passages && passages.length
-    ? makeHeadingField(passages, { toM })
-    : null;
-
   return {findPath, nodes, stats, isWalkable, nearestWalkable, inBounds,
-          attach, dijkstraFromAttach, distToAttach, pathToAttach, headingField,
+          attach, dijkstraFromAttach, distToAttach, pathToAttach,
           // Read-only raster access for room/space analysis (import tool/app).
           raster: {blocked, W, H, OX, OY, cell: CELL}, toM, toLL};
 }

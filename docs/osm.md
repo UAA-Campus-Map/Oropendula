@@ -4,8 +4,9 @@
 
 Gives the router a real outdoor path network. The campus basemap is a Protomaps
 extract of OpenStreetMap served as a single **PMTiles** archive
-(`https://uaa-campus-map.net/scak.pmtiles`). Rather than add another map source,
-this module reads that archive's `roads` layer for the tiles covering a lon/lat
+(`./scak.pmtiles`, referenced as `pmtiles://./scak.pmtiles` in `style.json`; the
+legacy `index.html` still uses the root/CDN path). Rather than add another map
+source, this module reads that archive's `roads` layer for the tiles covering a lon/lat
 bounding box, keeps the walkable ways, and translates them into the **same shape
 format as the DXF files** — a `PATHS` layer of
 `{ bbox, stroke, fill, width, closed, layer, items: [{ op:"line", points }] }`.
@@ -31,7 +32,10 @@ own. The decode/slice logic is pure and unit-testable.
 **Filter for walking.** Only `path`, `minor_road`, `major_road` kinds are kept,
 and `access=private|no` ways are dropped — a "walkable" network, not every road.
 Each emitted shape also keeps its OSM `kind` and `name`; `campus.mjs` uses them
-to charge a heavy routing penalty for crossing named roads.
+to charge `ROAD_CROSS_PENALTY_M` when a route properly crosses any `major_road`
+(named or unnamed) or a named `minor_road`, except exempt walkway names
+(`spirit way`, `seawolf drive`); following a road or crossing an unnamed minor
+road is free.
 
 ## Implementation notes
 
@@ -43,11 +47,12 @@ to charge a heavy routing penalty for crossing named roads.
   each floor's `wallBBox` as well as portals/exits, matching the import tool.
 - Malformed MVT tiles are skipped and counted in `stats.badTiles`; one bad tile
   does not stop the campus decode.
-- `import.html`’s **Download osm-paths.json** builds the bbox from the union of
+- The import tools’ **Download osm-paths.json** builds the bbox from the union of
   the draft config, the **deployed** config (localStorage can lag the server),
   and each floor’s **wall extents** — not just portal points — so a stale draft
   cannot produce an undersized cache. Its status check also compares against the
-  deployed config.
+  deployed config. `import-v2.html` also emits `osm-paths.json` inside its
+  deploy ZIP.
 - Tiles overlap at their edges (buffer), so stitching can create duplicate/short
   ways; `campus.mjs` drops the ones that cut through buildings or are trivially
   short.

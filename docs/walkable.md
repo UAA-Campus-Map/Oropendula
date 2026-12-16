@@ -71,7 +71,7 @@ independently.
 
 ## Import-tool workflow
 
-The **Walkable (flood)** panel in `import.html`:
+The **Walkable (flood)** panel in `import-v2.html` (also available in legacy `import.html`; v2 is the production bundle generator):
 
 - **Preview walkable** — flood the selected floor and draw the mask on the map
   (green = indoor; outdoor uses a blue-to-red distance gradient from the seed
@@ -120,7 +120,8 @@ ZIP).
 - **The app's fallback build has no mask.** If a bundle is missing or stale,
   `app.html` rebuilds without the flood (the fallback is a safety net). Generate
   and deploy the bundle to get the mask. The CLI `gen-navgraphs.mjs` does not
-  apply the mask either; use the import tool for production bundles.
+  apply the mask or v2 `sameFloor` matrices either; use `import-v2.html` for
+  production bundles.
 - **Cost.** ~0.1 s per floor at 0.1 m cells on the real plans; the import tool
   caches floor JSONs, so neighbour lookups are cheap.
 

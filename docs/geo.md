@@ -7,6 +7,8 @@ coordinate system. The map, the router and the particle filter all work in
 **lon/lat** and **metres**. This module is the single bridge between the two:
 
 - `makeToLL(building, floor)` → a closure mapping `(dxfX, dxfY) → [lon, lat]`.
+- `placementOf(building, floor)` → the normalized `{origin, offset}` placement
+  (not a closure; `makeToLL` wraps it).
 - `dxfCoordsToLonLat(origin, x, y, rot, scale)` and its inverse
   `lonLatToDxf(...)`.
 - `metresPerDegree(lat)` — the local metres per degree of longitude/latitude.
@@ -16,6 +18,8 @@ coordinate system. The map, the router and the particle filter all work in
   opening beside it. Used by Room Pin's fallback path and interior-door blocking;
   see
   `campus.md` / `roompin.md`.
+- `segmentsIntersect(...)` / `polylineCrossesSegment(...)` — shared segment and
+  polyline crossing helpers used by `navgraph.mjs` and `doorways.mjs`.
 - `DXF_SCALE = 0.0254` (metres per inch).
 
 ## Why it exists / why this design
@@ -47,8 +51,10 @@ offset {x, y, rot}  the datum point in DXF inches, plus a rotation (radians)
 - `metresPerDegree` uses the USGS Snyder series (a truncated ellipsoid expansion)
   and returns `{ lon, lat }`; it is accurate to well under a metre at campus
   scale and is cheap enough to call per step.
-- `makeToLL`/`placementOf` resolve building-vs-floor overrides once and return a
-  closure; callers should cache the closure rather than re-resolving per point.
+- `makeToLL`/`placementOf` resolve building-vs-floor overrides once;
+  `placementOf` returns the normalized `{origin, offset}` object and `makeToLL`
+  returns the mapping closure. Callers should cache the closure rather than
+  re-resolving per point.
 - `DXF_SCALE` is exported so tests and the import tool apply the identical inch→
   metre factor.
 

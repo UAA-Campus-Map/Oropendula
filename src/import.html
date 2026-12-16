@@ -1731,8 +1731,8 @@
 
     // --- navGraph bundle generation (deploy artifact) ----------------------
     // One bundle contains every floor of one building. The bundle generator
-    // intentionally omits weights/passages; the app recomputes the former and
-    // lazily rebuilds the latter.
+    // intentionally omits weights and heading fields; the app recomputes edge
+    // distances from node coordinates on demand.
     let graphSeq = 0;
 
     function graphFileName(b) {
@@ -1840,7 +1840,7 @@
           if (!encoded) {
             // Yield first so the status line can paint before a synchronous build.
             await new Promise((r) => setTimeout(r));
-            const state = buildGraphState(lines, doors, { passages: false, mask: flood.mask });
+            const state = buildGraphState(lines, doors, { mask: flood.mask });
             const { block, meta } = encodeFloorBlock(state, { sourceHash });
             encoded = { floorId: f.floorId, meta, block };
           }

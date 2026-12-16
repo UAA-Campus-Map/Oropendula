@@ -19,7 +19,7 @@ matching their exterior perimeters. Pure geometry, unit-agnostic — points are
 rotation + translation only (scale fixed at 1). Allowing scale would let a
 mis-aligned floor "shrink to fit" and hide the error.
 
-**Rotation follows the parent.** The import tool's *align to ground* forces the
+**Rotation follows the parent.** The import tools' *align to ground* forces the
 selected floor's rotation to the ground floor's rotation first, then calls
 `bestFitTranslation` for the position. Floors of one building share a
 registration rotation, so leaving rotation free let a symmetric outline settle
@@ -31,8 +31,8 @@ So `bestFitRigid` first finds a good seed, then refines:
 
 1. **Seed.** Callers may supply a rotation and anchor pair (the historical
    two-elevator seed idea). `bestFitRigid` always also runs a coarse 5° scan;
-   `import.html` uses the translation-only fit with the parent rotation, so it
-   does not discover elevator anchors itself.
+   `import.html` and `import-v2.html` use the translation-only fit with the
+   parent rotation, so they do not discover elevator anchors themselves.
 2. **Refine.** A few trimmed nearest-neighbour / Procrustes passes, rejecting the
    worst outliers each round.
 
@@ -42,14 +42,15 @@ on the building outline.
 
 ## Implementation notes
 
-- Used by `import.html` when stacking plans; the runtime router never calls it.
+- Used by `import.html` and `import-v2.html` when stacking plans; the runtime
+  router never calls it.
 - Sampled points and hull are dependent on the input ordering only through the
   sort inside `convexHull`, so results are deterministic.
-- The transform is returned in the caller's frame; `import.html` applies the
+- The transform is returned in the caller's frame; the import tools apply the
   parent rotation to `offset.rot` and the translation to `origin`, the
   placement consumed by `geo.mjs`.
 
 ## See also
 
 - [`geo.md`](geo.md) — the placement the alignment writes.
-- [`apps.md`](apps.md) — `import.html`.
+- [`apps.md`](apps.md) — `import.html` and `import-v2.html`.

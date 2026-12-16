@@ -11,13 +11,17 @@ omits everything that can be recreated cheaply:
 - each undirected edge is stored once (`j > i`);
 - edge weights are **omitted** and recomputed from node positions;
 - the clearance raster is run-length encoded;
-- passages and heading fields are **omitted** and rebuilt lazily;
-- a per-floor `sourceHash` of the wall/door inputs lets boot reject a bundle
-  that no longer matches its floor JSON.
+- heading fields/passages are **omitted** (feature removed; never built);
+- a per-floor `sourceHash` of the wall/door graph inputs lets boot reject a
+  bundle that no longer matches its floor JSON;
+- v2 bundles may also store an optional precomputed **same-floor macro-node
+  distance matrix** (`sameFloor`) in hundredths of a second, avoiding the
+  expensive one-attach + Dijkstra-per-macro-node computation at boot.
 
-The current campus (26 buildings, 79 floors) is about **33.8 MB raw** and
-**3.3 MB gzip**; the `.nvg.gz` files that cross the wire are comfortably below
-the 30 MB target.
+The currently shipped campus (26 buildings, 79 floors) is **version 2** with
+`sameFloor` matrices on 73/79 floors (floors with fewer than two macro nodes
+have none): about **158,523 nodes**, **5,013,186 undirected edges**,
+**25.06 MiB raw**, and **2.77 MiB gzip** across the 26 per-building files.
 
 ## Files and configuration
 
@@ -33,13 +37,16 @@ The building entry in `buildings-config.json` points at it:
 {
   "id": "AS127",
   "groundFloor": "01",
-  "graphUrl": "/AS127.nvg.gz",
+  "graphUrl": "AS127.nvg.gz",
   "floors": [ ... ]
 }
 ```
 
 `graphUrl` is building-level because one bundle contains all of that building's
 floors. It is optional: if absent, the app uses the old on-device build path.
+Config floor `url` and bundle `graphUrl` values are **relative** to the config /
+site directory (no leading slash; `import-v2.html` strips legacy leading
+slashes and the app fetches relative paths).
 
 ## Container format
 
@@ -71,7 +78,7 @@ asserts a little-endian platform; all current target browsers/devices are.
 ```json
 {
   "format": "oropendula-navgraph",
-  "version": 1,
+  "version": 2,
   "building": "AS127",
   "floors": [
     {
@@ -87,31 +94,35 @@ asserts a little-endian platform; all current target browsers/devices are.
       "OX": 12.34,
       "OY": 56.78,
       "W": 1400,
-      "H": 1200
+      "H": 1200,
+      "sameFloor": { "n": 8, "descriptors": [ ... ], "edges": 28 },
+      "sameFloorLength": 56
     }
   ]
 }
 ```
 
 - `format`: must equal `oropendula-navgraph`.
-- `version`: currently `1`; the decoder rejects unknown versions.
+- `version`: current encoder writes **2**; the decoder accepts `SUPPORTED_VERSIONS = [1, 2]` and rejects unknown versions. V1 bundles simply lack the optional `sameFloor` fields.
 - `building`: the `buildingId` passed to the encoder.
 - `offset`: byte offset of this floor block **relative to the payload start**.
-- `length`: block byte length, including its internal padding.
+- `length`: block byte length, including its internal padding and any `sameFloor` bytes.
 - `nodes`: node count `n`.
 - `edges`: undirected edge count `E`.
 - `runs`: number of `blocked` RLE runs.
 - `origin`, `scale`: local metre frame from `buildGraphState()`.
 - `OX`, `OY`, `W`, `H`: clearance raster origin and dimensions.
-- `sourceHash`: `graphInputHash()` of the exact wall/door inputs used to build
-  the block. It is stored in the bundle and recomputed on boot.
+- `sourceHash`: `graphInputHash()` of the exact wall/door graph inputs used to build the block. It is stored in the bundle and recomputed on boot.
+- `sameFloor` (optional): `{ n, descriptors, edges }` metadata for the appended upper-triangle matrix. `n` is the number of macro nodes on the floor, `descriptors` their `{kind, id}` list in row order, and `edges` the stored matrix cell count (for validation/documentation; the payload has all `n*(n-1)/2` cells).
+- `sameFloorLength` (optional): byte length of the appended matrix (`n*(n-1)/2 * 2`).
 
 Floor offsets are 8-byte aligned. The payload may contain padding between floor
 blocks and at the end of a block.
 
 ### Floor block layout
 
-For a floor with `n` nodes, `E` undirected edges, and `R` blocked runs:
+For a floor with `n` nodes, `E` undirected edges, `R` blocked runs, and an
+optional same-floor matrix of `M = nSF*(nSF-1)/2` `Uint16` cells:
 
 ```
 block offset        type              count / meaning
@@ -120,7 +131,8 @@ block offset        type              count / meaning
 16n + 4(n+1)        Uint32            E        neighbour indices, j > i
 16n + 4(n+1) + 4E   Uint8             R        blocked run values (0/1)
 align4(...)         Uint32            R        blocked run lengths
-align8(...)         end                        block length
+align8(...)         Uint16            M        optional v2 sameFloor matrix
+end                                        block length
 ```
 
 Concretely, define:
@@ -131,11 +143,17 @@ offsetsBytes    = 4(n + 1)
 neighboursBytes = 4E
 valuesOffset    = nodesBytes + offsetsBytes + neighboursBytes
 lengthsOffset   = align4(valuesOffset + R)
-blockLength     = align8(lengthsOffset + 4R)
+baseLength      = align8(lengthsOffset + 4R)
+sameFloorLength = sameFloor ? nSF*(nSF-1)*2 : 0   // cells * 2 bytes
+blockLength     = baseLength + sameFloorLength
 ```
 
 `valuesOffset` is where the RLE values start. `lengthsOffset` is padded to a
-4-byte boundary so the `Uint32Array` view is legal.
+4-byte boundary so the `Uint32Array` view is legal. The optional v2 matrix is
+appended immediately after the aligned base block with no extra padding. Its
+values are `Uint16` hundredths of a second (`SAME_FLOOR_SCALE = 100`), with
+`SAME_FLOOR_UNREACHABLE = 0xffff`; the upper-triangle index for `(a, b)`
+(`a < b`) is `a*(2*nSF - a - 1)/2 + (b - a - 1)`.
 
 The encoder initialises the whole block to zero, so alignment/padding bytes are
 zero.
@@ -185,45 +203,36 @@ The lengths must sum to `W * H`. The decoder fills the raster from the runs.
 RLE is valuable because floor rasters are mostly long free/blocked spans; gzip
 then shrinks the result further.
 
-## Reconstructing the exact graph
+## Reconstructing the graph adjacency
 
-`expandAdjacency()` fills the live array representation with the same order the
-original builder used:
+The runtime is **CSR-native**: `graphFromState()` consumes the decoded
+`adjOffsets`/`adjNeighbors` upper triangle directly and never expands nested
+`[neighbour, distance]` arrays. On the first path query for a floor it lazily
+builds reverse rows (`lower` neighbours) with `Uint32Array` offsets/neighbours,
+preserving the canonical order:
 
-```js
-for (let i = 0; i < n; i++) {
-  for (let k = off[i]; k < off[i + 1]; k++) {
-    const j = to[k];
-    const d = Math.sqrt(dx * dx + dy * dy);
-    adj[i].push([j, d]);   // outgoing edge
-    adj[j].push([i, d]);   // incoming edge
-  }
-}
-```
+- node `i`'s incoming neighbours (from smaller nodes) first, ascending by node;
+- then outgoing neighbours (from the upper-triangle row `i`), ascending.
 
-Because rows are filled by ascending `i` and ascending `j`:
-
-- node `i`'s incoming neighbours (from smaller nodes) are appended first, in
-  ascending order;
-- then its outgoing neighbours are appended in ascending order.
-
-This matches `buildGraphState()` exactly, so Dijkstra tie-breaking and route
-results are preserved. Weights are recomputed from `Float64` node coordinates,
-so they are exactly the source weights.
+Edge distance is recomputed during relaxation with the same
+`Math.sqrt(dx*dx + dy*dy)` formula from the `Float64` node coordinates. Legacy
+`buildGraphState()` states (still used by the import/fallback path) still carry
+nested `adj`; `graphFromState()` normalizes those to a full directed CSR once.
+Face-sharing edges are appended after visibility edges by `buildGraphState()`,
+so the codec tests compare sorted neighbour/weight sets rather than insertion
+order; they no longer fail.
 
 ## Codec API
 
 ### `buildGraphState` option
 
-`navgraph.mjs` accepts an optional third argument:
-
 ```js
-buildGraphState(walls, doors, { passages: false, mask: null });
+buildGraphState(walls, doors, { mask: null });
 ```
 
-When `passages` is `false`, the expensive `buildPassages()` step is skipped and
-the returned state has `passages: null`. Default is `true`, preserving the app's
-worker/fallback behavior. Bundle generation always uses `false`.
+The graph topology comes from walls only; `doors` is accepted for call-site
+compatibility (doors still feed `graphInputHash`, doorways and the router).
+There is no heading-field/passage build anymore.
 
 `mask` is the optional indoor-walkability raster from `walkable.mjs`
 (`{x0, y0, cell, W, H, data}`, `data = 1` indoor). Every free cell whose mask
@@ -236,33 +245,48 @@ mask yet, so use the import tool for production bundles.
 
 ```js
 import {
-  FORMAT, VERSION,
-  encodeFloorBlock,
+  FORMAT, VERSION, SUPPORTED_VERSIONS,
+  SAME_FLOOR_SCALE, SAME_FLOOR_UNREACHABLE,
+  encodeFloorBlock, appendSameFloor,
   encodeBundleFromBlocks,
   encodeBundle,
   decodeBundle,
   decodeFloor,
-  expandAdjacency,
   floorGraphState,
 } from './navgraph-codec.mjs';
 ```
 
-#### `encodeFloorBlock(state, { sourceHash } = {})`
+#### `encodeFloorBlock(state, { sourceHash, sameFloor } = {})`
 
 ```js
-const { block, meta } = encodeFloorBlock(state, { sourceHash });
+const { block, meta } = encodeFloorBlock(state, { sourceHash, sameFloor });
 ```
 
 - `state` is a `buildGraphState()` result.
+- `sourceHash` is optional; if present it must be a string and is stored in `meta`.
+- `sameFloor` is optional `{ n, descriptors, edges }` where `edges` are
+  `[a, b, seconds]` with `a < b`. It encodes an upper-triangle `Uint16` matrix
+  of hundredths of a second (`SAME_FLOOR_SCALE = 100`), `0xffff` unreachable,
+  appended after the aligned base block. Invalid `n`, descriptor count, edge
+  range or seconds throw.
 - Returns an 8-byte-aligned `Uint8Array` block and its metadata.
 - `meta` contains `nodes`, `edges`, `runs`, `origin`, `scale`, `OX`, `OY`, `W`,
-  `H`, and `length`.
+  `H`, `sourceHash?`, `sameFloor?`, `sameFloorLength?`, and `length`.
 - Throws on malformed state, invalid adjacency, unsupported blocked length,
   duplicate edges, or a non-string `sourceHash`. Self and lower-triangle
   adjacency entries are ignored by the encoder (the bundle stores the upper
   triangle once).
 
-This is the method used inside the import-tool bundle worker.
+This is the method used inside the import-tool bundle worker (without
+`sameFloor`).
+
+#### `appendSameFloor(block, meta, sameFloor)`
+
+Appends a `sameFloor` matrix to an already-encoded floor block and returns
+`{ block, meta }` with `length`, `sameFloor` and `sameFloorLength` updated. Used
+by `import-v2.html` after the bundle worker returns blocks and it computes
+`computeSameFloorMatrices()` from the assembled building. Throws if the meta
+already has `sameFloor` (or on invalid descriptors/edges).
 
 #### `encodeBundleFromBlocks({ buildingId, floors })`
 
@@ -289,9 +313,10 @@ const bytes = encodeBundle({
 });
 ```
 
-Convenience wrapper that calls `encodeFloorBlock()` for each state, then
-`encodeBundleFromBlocks()`. Useful in Node/tests; the import tool avoids it so it
-does not rebuild states that already came back from the worker.
+Convenience wrapper that calls `encodeFloorBlock()` for each state (without
+`sourceHash` or `sameFloor`), then `encodeBundleFromBlocks()`. Useful in
+Node/tests; the import tool avoids it so it does not rebuild states that already
+came back from the worker and so it can append `sameFloor` matrices.
 
 #### `decodeBundle(bytes)`
 
@@ -317,39 +342,35 @@ Returns a state-shaped object with:
 ```js
 {
   floorId, origin, scale, OX, OY, W, H,
+  sourceHash,        // string | null
   nodes,             // Array<[x, y]>
   blocked,           // Uint8Array(W * H)
   adjOffsets,        // Uint32Array(n + 1)
   adjNeighbors,      // Uint32Array(E)
-  stats              // cells/nodes/edges
+  sameFloor,         // { n, descriptors, data: Uint16Array } | null
+  stats              // { cells, nodes, edges } (blockedPercent removed)
 }
 ```
 
-It does **not** build `adj` arrays or passages. Use `expandAdjacency()` and
-`graphFromState()` next.
+`sameFloor.data` is the decoded upper-triangle matrix in hundredths of a second
+(`0xffff` = unreachable). It returns compact CSR adjacency (`adjOffsets`/
+`adjNeighbors`); pass the floor/state directly to `graphFromState()` or
+`floorGraphState()`. Codec validation rejects bad `sameFloor` descriptors,
+wrong `sameFloorLength` (`n*(n-1)/2 * 2`), truncated sameFloor data, and
+invalid floors.
 
-#### `expandAdjacency(floor)`
-
-```js
-const adj = expandAdjacency(floor);
-```
-
-Builds `Array<Array<[neighbour, distance]>>` exactly as described above. This is
-the compatibility path for `graphFromState()` and for tests.
-
-#### `floorGraphState(floor, adj?)`
+#### `floorGraphState(floor)`
 
 ```js
-const state = floorGraphState(floor /*, adj */);
+const state = floorGraphState(floor);
 const graph = graphFromState(state);
 ```
 
-Creates the state object accepted by `graphFromState()`:
+Creates the CSR-native state accepted by `graphFromState()`:
 
-- includes `nodes`, `adj`, `blocked`, origin/scale/raster metadata and stats;
-- sets `passages: null`.
-
-Heading fields are therefore not built until explicitly requested.
+- includes `nodes`, `adjOffsets`, `adjNeighbors`, `blocked`, origin/scale/raster
+  metadata and stats;
+- no `adj` nested arrays and no `passages`/heading-field data.
 
 ### `navgraph-codec-io.mjs`
 
@@ -370,42 +391,45 @@ the browser/Node stream APIs.
 import { makeBundleGraph } from './navgraph-bundle-runtime.mjs';
 ```
 
-#### `makeBundleGraph(floor, { lines, doorPoints })`
+#### `makeBundleGraph(floor)`
 
 ```js
-const graph = makeBundleGraph(decodedFloor, { lines, doorPoints });
+const graph = makeBundleGraph(decodedFloor);
 ```
 
-- Expands adjacency and calls `graphFromState()`.
-- Installs `graph.ensureHeadingField()`, which builds passages and a heading
-  field from the supplied wall/door inputs **on first use**.
+- Calls `graphFromState(floorGraphState(floor))` on the compact CSR — no
+  `expandAdjacency`, no heading-field closure, no eager metre mapping.
+- Reverse CSR rows are built lazily per floor on the first path query.
 - Returns the normal graph object (`findPath`, `attach`, `dijkstraFromAttach`,
   `isWalkable`, etc.).
-- Does not build passages at boot.
 
-This is what `app.html` uses for a cached floor. The `lines` and `doorPoints` are
-exactly the outputs of `navGraphInputs()`.
+This is what `app.html` uses for a cached floor.
 
 ### `navgraph-source.mjs`
 
 ```js
-import { navGraphInputs } from './navgraph-source.mjs';
+import { navGraphInputs, graphInputHash, graphFingerprint, linesBBox }
+  from './navgraph-source.mjs';
 
 const { lines, doors } = navGraphInputs(buildingConfig, floorConfig, data, toLL);
 ```
 
 Shared wall/door extraction used by the app, import tool and generator. This
 keeps bundle generation and fallback on-device builds from disagreeing about
-which shapes are graph inputs.
+which shapes are graph inputs. Also exports `graphInputHash({lines, doors})`
+(the bundle `sourceHash`), `graphFingerprint(...)` for deploy-diff change
+detection, and `linesBBox` for wall extents.
 
 ## Generating bundles
 
-### Import tool
+### Import tools and bundle worker
 
-The Deploy section of `import.html` has:
+The production path is `import-v2.html`'s Deploy/Artifacts section (v1
+`import.html` predates v2 matrices and does not append them):
 
 - **Download navgraph bundle (current building)**
-- **Download all navgraph bundles**
+- **Download all navgraph bundles** (one `oropendula-navgraphs-<stamp>.zip`
+  with a manifest)
 
 The bundle worker protocol is:
 
@@ -418,17 +442,23 @@ The bundle worker protocol is:
 { id, error }                  // on failure
 ```
 
-Generation:
+Generation (`import-v2.html`):
 
 1. For each floor, derive `lines`/`doors` with `navGraphInputs()`.
 2. Flood the floor with `walkable.mjs` (same-level neighbour walls, doorways,
    exits, skybridges) and refuse on a leak; keep the returned `mask`.
 3. Send `{ floorId, walls, doors, sourceHash, mask }` to
    `navgraph-bundle-worker.mjs`.
-4. The worker runs `buildGraphState(..., { passages: false, mask })` and
-   `encodeFloorBlock()`, transferring the block back.
-5. The main thread calls `encodeBundleFromBlocks()`, then `gzipBytes()`.
-6. The file downloads as `<buildingId>.nvg.gz`.
+4. The worker runs `buildGraphState(..., { mask })` and
+   `encodeFloorBlock(state, { sourceHash })`, transferring the block back.
+5. After the building's blocks return, the main thread reconstructs a temporary
+   building and calls `computeSameFloorMatrices([building])` from `campus.mjs`;
+   each floor's matrix is appended with `appendSameFloor()`. Matrix failure is
+   caught and leaves the blocks without a `sameFloor` matrix.
+6. The main thread calls `encodeBundleFromBlocks()` (v2 header), then
+   `gzipBytes()`; the file is `<buildingId>.nvg.gz`. The deploy ZIP includes
+   changed bundles, all floor JSONs for affected buildings, config, OSM paths,
+   manifest and `APPLY.txt`.
 7. The building's `graphUrl` is set and `buildings-config.json` is downloaded
    separately with the usual button.
 
@@ -443,8 +473,11 @@ node gen-navgraphs.mjs --check         # measure only, write nothing
 node gen-navgraphs.mjs AS127 AS154     # selected buildings only
 ```
 
-The CLI uses the same codec and source extraction as the import tool. Use
-`--check` for size validation or after changing the format.
+The CLI uses the same codec/source extraction but **does not apply the walkable
+mask and does not append `sameFloor` matrices**; it writes v2-header bundles
+without the optional matrix. Use `import-v2.html` for production bundles, and
+`--check` for CLI size measurement/format validation (its numbers differ from
+the shipped import-tool output).
 
 ## App boot flow
 
@@ -453,18 +486,22 @@ The CLI uses the same codec and source extraction as the import tool. Use
 1. Starts floor-JSON and per-building bundle downloads in parallel.
 2. For each bundle: fetch → `gunzipBytes()` → `decodeBundle()`.
 3. Maps decoded floors by `floorId`.
-4. For each floor, `loadFloor()` calls `makeBundleGraph()` with the floor's
-   wall/door inputs.
+4. For each floor, `loadFloor()` calls `makeBundleGraph(bundleFloor)` on the
+   compact CSR and attaches `bundleFloor.sameFloor` (or null) to the floor.
 5. If a bundle is missing, corrupt, has the wrong building id, lacks a floor, or
-   its `sourceHash` differs from the current floor JSON, that floor falls back to
-   the existing worker/synchronous `buildGraph()` path.
-6. `buildCampusRouter()` consumes the same graph objects as before.
-7. Heading fields are built lazily when the locator first needs compass
-   directions near a plan.
-
-No app boot step builds passages for all floors. Bundle caching is not
-implemented in the app; fetches use the browser/server's normal HTTP cache
-behaviour, and the boots are expected to download bundles again.
+   its `sourceHash` differs from the current floor JSON's wall/door graph
+   inputs, that floor falls back to the existing worker/synchronous
+   `buildGraph()` path.
+6. `buildCampusRouter()` consumes the same graph objects as before. For each
+   floor it validates `floor.sameFloor` descriptors against the live macro nodes
+   (doors/bridges by kind+id, connectors by kind prefix + order) and otherwise
+   computes the macro-node matrix with one `campusAttachPortal` +
+   `dijkstraFromAttach` per node. V1/absent or mismatched matrices take the
+   computation fallback.
+7. Heading fields are gone; no passages or heading closures exist in the
+   runtime. Bundle caching is not implemented in the app; fetches use the
+   browser/server's normal HTTP cache behaviour, and boots download bundles
+   again.
 
 ## Validation and failure handling
 
@@ -476,8 +513,10 @@ behaviour, and the boots are expected to download bundles again.
 - non-monotonic offsets, wrong `off[n]`, out-of-range/self/duplicate neighbours;
 - blocked runs that exceed or fail to cover `W * H`;
 - unsupported platform endianness;
-- truncated blocks;
-- a non-string `sourceHash`.
+- truncated blocks (including truncated `sameFloor` data);
+- a non-string `sourceHash`;
+- invalid `sameFloor` descriptors, invalid `sameFloorLength`, or a floor block
+  too short for its declared matrix.
 
 Gzip corruption is detected by `gunzipBytes()`/the platform decompressor. The
 app treats any decode failure as a signal to fall back to on-device graph
@@ -499,38 +538,45 @@ node --test navgraph-codec.test.mjs
 Covers:
 
 - synthetic floor blocks;
-- `buildGraphState({passages:false})` equivalence;
-- lazy heading-field construction in `makeBundleGraph()`;
+- no heading-field state (`passages` absent) and CSR graph construction;
 - multi-floor bundles and gzip round-trip;
-- AS127-01 node/blocked/adjacency/weight/route parity;
+- AS127-01 node/blocked/adjacency/weight/route parity (neighbour sets/weights
+  compared order-independently because face-sharing edges append after
+  visibility edges in `buildGraphState()`);
 - corrupt magic, truncated blocks, invalid neighbours and invalid RLE.
 
-For a full artifact check:
+It does **not** yet cover v2 `sameFloor`/`appendSameFloor`. For size
+measurement:
 
 ```sh
 node gen-navgraphs.mjs --check
 ```
 
-Current output is 79 floors, 194,012 nodes, 6,999,650 undirected edges, about
-**33.8 MB raw** and **3.3 MB gzip** across the 26 per-building files.
+That CLI output is **unmasked and has no sameFloor matrices**, so it is not the
+shipped bundle set. Decoding the 26 shipped `.nvg.gz` files gives 79 floors,
+158,523 nodes, 5,013,186 undirected edges, all version 2, 73 floors with
+`sameFloor`, about **25.06 MiB raw** and **2.77 MiB gzip**.
 
 ## Versioning
 
-`FORMAT` is `oropendula-navgraph` and `VERSION` is `1`. Any incompatible change
-to the container, header, floor layout, adjacency semantics or RLE must bump
-`VERSION`; the decoder rejects versions it does not understand. Additive header
-fields are safe for older decoders because they ignore unknown JSON keys, but
-changing field meanings is not.
+`FORMAT` is `oropendula-navgraph`, current `VERSION` is **2**, and
+`SUPPORTED_VERSIONS = [1, 2]`. V2 adds the optional trailing `sameFloor`
+matrix and metadata; v1 bundles remain readable without it. Any incompatible
+change to the container, header, floor layout, adjacency semantics or RLE must
+bump `VERSION`; the decoder rejects versions it does not understand. Additive
+header fields are safe for older decoders because they ignore unknown JSON
+keys, but changing field meanings is not.
 
 ## Why this shape
 
 - **No weights on the wire:** a weight is one `sqrt(dx² + dy²)` per edge, so it
   is cheap to rebuild and costly to store. Visibility edge generation is the
   expensive build step; weight recomputation is not.
-- **Undirected once:** halves the edge payload; the directed runtime adjacency
-  is reconstructed in the same order.
+- **Undirected once, CSR-native:** halves the edge payload; `graphFromState()`
+  consumes the upper-triangle CSR directly and builds reverse CSR rows lazily
+  on the first path query, never allocating millions of nested arrays.
 - **RLE blocked:** the raster is mostly long runs; gzip then does the rest.
-- **No passages:** ~5M passage segments are only needed by the heading field,
-  which is used on the active floor level, not at boot.
+- **No heading field:** the heading-field feature is removed, so no passage
+  segments or heading-field closures are built or stored.
 - **Per-building bundles:** a failure or missing cache affects one building, not
   the whole campus, and each file can be regenerated independently.

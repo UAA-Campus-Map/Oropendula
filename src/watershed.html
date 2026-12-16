@@ -214,7 +214,7 @@
       toLL = makeToLL(cfg, floorCfg);
       const { lines, doors } = navGraphInputs(cfg, floorCfg, floorData, toLL);
       wallsLL = lines;
-      graph = graphFromState(buildGraphState(lines, doors, { passages: false }));
+      graph = graphFromState(buildGraphState(lines, doors));
       doorways = doorwaysFromShapes(floorData.shapes, toLL);
       extraSeeds = [];
       framed = false;

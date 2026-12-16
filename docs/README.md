@@ -5,20 +5,20 @@ that way**, and the **implementation details** (API, invariants, gotchas) you
 need to change it safely.
 
 Start with the monolith of hard-won context in [`src/agents.md`](../src/agents.md);
-these pages expand it, one module at a time. Everything here reflects the code on
-`main`.
+these pages expand it, one module at a time. This branch (`minimal-nav`) keeps
+the module docs current with the branch code; where `app.html` differs from
+`main`, `apps.md` describes the branch's two-point minimal-nav UI and marks the
+retained live-navigation code as hidden/dormant.
 
 ## Canonical site
 
-Production is served at **https://uaa-campus-map.net**. The static site root is
-`/usr/share/nginx/html` on that host, and the basemap/style/PMTiles assets are
-loaded from the same domain:
-
-- `https://uaa-campus-map.net/style.json`
-- `https://uaa-campus-map.net/scak.pmtiles`
-
-The previous hostname is retired; use `uaa-campus-map.net` in code, docs,
-deployment commands, and import-tool settings.
+Production is served at **https://uaa-campus-map.net** (the previous hostname
+is retired). On the server the static site root is `/usr/share/nginx/html` on
+that host; the basemap/style/PMTiles assets resolve from the same domain.
+Branch deployments may live in a subdirectory (e.g. `/minimal-nav/`):
+`app.html` and the newer tools/config now use **relative URLs**
+(`./style.json`, `./scak.pmtiles`, relative floor/bundle URLs), while legacy
+pages such as `index.html` and `import.html` still use root-absolute paths.
 
 ## Reading order
 
@@ -39,17 +39,16 @@ The runtime pipeline runs **sensors → motion → locate → arbiter → app**:
 | 6b | [doorways.md](doorways.md) | `doorways.mjs` | DOOR-leaf clustering, wall-aligned barriers, crossing tests |
 | 6c | [roompin.md](roompin.md) | `roompin.mjs` | exact room -> watershed throat -> outside point |
 | 6d | [watershed.md](watershed.md) | `watershed.mjs` | room/corridor segmentation, throats = doors, 4-colouring |
-| 7 | [locate.md](locate.md) | `locate.mjs` | the map-matching **particle filter** (PDR) + corridor heading |
-| 7a | [headingfield.md](headingfield.md) | `headingfield.mjs` | allowed compass directions + corridor/doorway snapping |
-| 8 | [arbiter.md](arbiter.md) | `arbiter.mjs` | fuses GPS and PDR continuously, picks the more certain one |
+| 7 | [locate.md](locate.md) | `locate.mjs` | the map-matching **particle filter** (PDR) + corridor heading helper |
+| 8 | [arbiter.md](arbiter.md) | `arbiter.mjs` | fuses GPS and PDR continuously (PDR default; accurate/outdoor GPS overrides) |
 | 9 | [autocal.md](autocal.md) | `autocal.mjs` | online step-length calibration from GPS |
 | 9a | [anchorcal.md](anchorcal.md) | `anchorcal.mjs` | step-length refinement from manual position pairs |
 | 10 | [align.md](align.md) | `align.mjs` | rigid floor alignment for the import tool |
 | 10a | [floors.md](floors.md) | `floors.mjs` | basement ordering, labels and 3D levels |
-| 11 | [tooling.md](tooling.md) | workers + scripts | `gen-osm`, `gen-navgraphs`, `gen-portals`, `navgraph-worker`, `navgraph-bundle-worker`, `zip`, `basis-worker`, `smoke.mjs` |
+| 11 | [tooling.md](tooling.md) | workers + scripts | `gen-osm`, `gen-navgraphs`, `gen-portals`, `gen-floor-catalog`, `navgraph-worker`, `navgraph-bundle-worker`, `navgraph-bundle-runtime`, `zip`, `basis-worker`, `smoke.mjs` |
 | 12 | [apps.md](apps.md) | HTML entry points | `app.html`, `index.html`, `import.html`, `import-v2.html`, `import-progress.html`, `floorjson.html`, `places.html`, `locate-test.html`, `watershed.html` |
-| 12a | [floorjson.md](floorjson.md) | `floorjson.html` | floor JSON viewer + size-reduction export (stroke/layer whitelist) |
-| 13 | [places.md](places.md) | `places.mjs` | place nicknames in search, student favorites, form voting |
+| 12a | [floorjson.md](floorjson.md) | `floorjson.html` | floor JSON viewer + size-reduction export (unused fields/layer whitelist) |
+| 13 | [places.md](places.md) | `places.mjs` | place nicknames in search, favorites storage, form voting (minimal-nav hides Save/vote UI) |
 
 ## How to keep these true
 

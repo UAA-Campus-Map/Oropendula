@@ -42,7 +42,7 @@ for (const building of CONFIG) {
       const { lines, doors } = navGraphInputs(building, floor, data, toLL);
       process.stderr.write(`  ${building.id} ${floor.floorId}...\n`);
       const sourceHash = graphInputHash({ lines, doors });
-      const state = buildGraphState(lines, doors, { passages: false });
+      const state = buildGraphState(lines, doors);
       const { block, meta } = encodeFloorBlock(state, { sourceHash });
       floor.graphHash = sourceHash;
       floor.wallBBox = linesBBox(lines);

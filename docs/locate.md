@@ -6,11 +6,18 @@ Estimates **where the walker is** from steps + heading + the floor plan, with no
 beacon or camera. It also finds a corridor's axis (to correct heading drift
 indoors). Exports:
 
-- `ParticleFilter` — map-matching particle filter (PDR).
-- `corridorAxis(isWalkable, ll, opts)` — legacy ray-cast helper for a corridor
-  bearing (null in an open room); the app itself uses the heading field.
+- `ParticleFilter` — map-matching particle filter (PDR). Constructor/options
+  include `seedWalkable`, `persistentHeadingDeg`, `segmentStepM`,
+  `behindWeight`, `reversalDeg`, `stallEpsM`, `stallSteps`, `relaxSteps`,
+  `respawnSpreadM`; `predict` accepts `{accuracyM}` in addition to
+  `headingSigmaRad`, and methods include `snap()` and
+  `correctHeadingBias()`.
+- `corridorAxis(isWalkable, ll, opts)` — geometric ray-probe helper for a
+  corridor bearing (null in an open room). It remains exported and tested as a
+  standalone geometry helper, but the heading-field/CompassSnapper feature was
+  removed so the app no longer calls it.
 - `HeadingDriftCalibrator` — older corridor-axis trimmer, kept for
-  reference/tests; the app uses `CompassSnapper` from `headingfield.mjs`.
+  reference/tests only.
 
 ## Theory: what a particle filter is
 
@@ -88,25 +95,29 @@ the belief does *not* collapse on its own.)
 
 ## Corridor heading helpers
 
-- The app's corridor correction comes from the floor's **heading field**
-  (`CompassSnapper`, see `headingfield.md`): near a hallway the passage bearings
-  concentrate, so the snapper locks to the nearest allowed direction and trims
-  drift; an intentional turn releases it. `HeadingDriftCalibrator` is the older
-  axis-ray-cast reference class, not the production path.
+- The heading-field/CompassSnapper corridor correction was removed along with
+  `headingfield.mjs`. The app now uses the calibrated compass/trim and GPS
+  course for headings. `HeadingDriftCalibrator` remains as an older
+  axis-ray-cast reference class and `corridorAxis` as a tested geometry helper,
+  neither used by the frontends.
 
 ## Implementation notes / invariants
 
 - `setFreeRoam(on, isAllowed?)` lifts the floor-plan constraint outdoors
-  (skybridges, gaps between buildings, unmapped walkways), optionally constrained
-  by an `isAllowed(ll)` predicate so PDR cannot cut through a building. Note
-  that off-plan space is also free by default (see `pdrWalkable` in the app), so
-  outdoor PDR works even without free roam / GPS.
+  (skybridges, gaps between buildings, unmapped walkways), optionally taking an
+  `isAllowed(ll)` predicate. It does **not** hard-block forbidden footprints:
+  wall collision is skipped in free roam and forbidden particles are strongly
+  down-weighted (weight 0.02) rather than zeroed, so PDR flows around buildings
+  but can briefly linger over them. Note that off-plan space is also free by
+  default (see `pdrWalkable` in the app), so outdoor PDR works even without free
+  roam / GPS.
 - `points()` returns `{ lon, lat, w }` for the map overlay (`w` is relative
   weight); empty until seeded.
 - `predict` accepts an optional `headingSigmaRad` (radians) from the fusion
   core; it narrows the per-step jitter when the compass is trusted and widens it
   while coasting on the gyro, never beyond the configured `headingJitterDeg`.
-  `null` keeps the legacy fixed jitter.
+  `null` keeps the legacy fixed jitter. It also accepts an optional `accuracyM`
+  cap for the cloud spread around the mean.
 - **Recovery never teleports across a wall.** `_recover()` picks one anchor
   (`_recoveryAnchor`: last good mean -> best walkable particle -> nearest
   walkable) and re-seeds the whole cloud around it with a sweep, instead of

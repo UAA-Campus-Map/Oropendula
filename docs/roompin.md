@@ -3,10 +3,13 @@
 ## What it does
 
 Turns an **exact room number** into a manual PDR anchor just outside the room's
-door. The right-edge **Locate by room** button in `app.html` calls
+door. The right-edge **Locate by room** button in the full Navigator calls
 `resolveRoomPin(building, hit, campusRouter)`; the result is fed to
 `manualPdrAnchor`, which stops GPS, binds PDR to that building/floor and seeds
-the particle cloud.
+the particle cloud. On this branch (`MINIMAL_NAV = true`) `#room-pin-btn` and
+the live PDR controls are **hidden** in `app.html`; `roompin.mjs` and its tests
+remain active/module-level, but the button path is not reachable in the
+minimal-nav UI.
 
 Export: `resolveRoomPin(building, hit, campusRouter)` →
 `{ building, floor, room, doorLL, ll }` or `{ error }`. Helper exports used by
@@ -79,6 +82,6 @@ error, and interior-door blocking.
 ## See also
 
 - [`doorways.md`](doorways.md) — the doorways this consumes.
-- [`apps.md`](apps.md) — the Locate-by-room UI and the tour text.
+- [`apps.md`](apps.md) — the retained Locate-by-room UI path (hidden in minimal-nav).
 - [`places.md`](places.md) — `findRoomExact`.
 - [`geo.md`](geo.md) — `crossBarrier` / `nearestApproach`.

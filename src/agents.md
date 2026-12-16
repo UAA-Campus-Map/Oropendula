@@ -20,27 +20,37 @@ in code, docs, deployment, and import-tool settings.
 
 ## Architecture
 
-- `navgraph.mjs` — **frozen; only additive changes are permitted.** `buildGraph(
-  walls, doors = [])` returns `{findPath(a, b), nodes, stats, isWalkable, nearestWalkable}`;
-  `attach(ll)` returns the nodes a point can see and is the basis of
-  `buildingAt` and route attachment. Walls are *obstacles*; it routes free space around them on a
-  ~0.1 m grid extending ~0.45 m past the wall bbox. `isWalkable(ll)` is an O(1)
-  lookup into that same clearance raster (used by the PDR particle filter and
-  the GPS-validity gate); `nearestWalkable(ll, maxRadius)` spirals out to the
-  closest free cell. Other additive surface: the attachment API (Performance,
-  item 2) and `buildGraphState(walls, doors = [], { passages })` /
-  `graphFromState(state)` — the graph as
-  serializable raster/nodes/adjacency state plus a rehydrate step, so floors
-  can be built in Worker threads; `buildGraph` is exactly
-  `graphFromState(buildGraphState(walls, doors))` and unchanged in behaviour.
-  Existing behaviour is untouched. `navgraph-codec.mjs` packs the serializable
-  half into compact per-building `<id>.nvg.gz` bundles: Float64 nodes, undirected
-  CSR adjacency, RLE blocked raster, no weights, no passages.
-  `buildings-config.json` points at them with `graphUrl` and stores each floor's
-  `graphHash`, the building `graphFingerprint` and `wallBBox`; each bundle floor
-  also carries `sourceHash`, so boot rejects a bundle that does not match its
-  floor JSON. `gen-navgraphs.mjs` and the import tool's Deploy section generate
-  them. See
+- `navgraph.mjs` — **frozen apart from additive/explicitly-justified changes.**
+  `buildGraph(walls, doors = [])` returns `{findPath(a, b), nodes, stats,
+  isWalkable, nearestWalkable}`; `attach(ll)` returns the nodes a point can see
+  and is the basis of `buildingAt` and route attachment. Walls are *obstacles*;
+  it routes free space around them on a ~0.1 m grid extending ~0.45 m past the
+  wall bbox. `isWalkable(ll)` is an O(1) lookup into that clearance raster (used
+  by the PDR particle filter and the GPS-validity gate);
+  `nearestWalkable(ll, maxRadius)` spirals out to the closest free cell. Other
+  additive surface: the attachment API (Performance, item 2) and
+  `buildGraphState(walls, doors = [], { mask })` /
+  `graphFromState(state)` — the graph as serializable raster/nodes/adjacency
+  state plus a rehydrate step, so floors can be built in Worker threads.
+  On this branch `buildGraphState()` also adds a **face-sharing free-rectangle
+  link pass** (after visibility links, without the `MAX_LINK` cap) so large open
+  spaces stay routable, and `stats` dropped `blockedPercent`
+  (`{cells, nodes, edges}`). `graphFromState()` is **CSR-native** for bundle
+  state: the decoded upper-triangle `adjOffsets`/`adjNeighbors` are used
+  directly and reverse CSR rows are built lazily once per floor on first path
+  query (no eager nested `[neighbour, distance]` expansion). Legacy
+  `buildGraphState()` states still carry nested `adj` and are normalized to a
+  directed CSR in `graphFromState()`. `navgraph-codec.mjs` packs the
+  serializable half into compact per-building `<id>.nvg.gz` bundles: Float64
+  nodes, undirected CSR adjacency, RLE blocked raster, no weights, no heading
+  fields, plus **v2 optional `sameFloor` macro-node matrices** (hundredths of a
+  second; Uint16 upper triangle). `buildings-config.json` points at them with a relative `graphUrl`
+  and stores each floor's `graphHash`, the building `graphFingerprint` and
+  `wallBBox`; each bundle floor also carries `sourceHash` of its wall/door graph
+  inputs, so boot rejects a bundle that does not match its floor JSON.
+  `import-v2.html` is the production generator (walkable mask + v2 matrices);
+  `import.html` and `gen-navgraphs.mjs` do not append `sameFloor` matrices and
+  the CLI does not apply the walkable mask. See
   `docs/navgraph-bundles.md` for the byte layout and codec/runtime API.
 - `walkable.mjs` — the import-time **indoor walkability** mask.
   `floodIndoor({ wallsLL, extraWallsLL, doorways, seals, sealPoints,
@@ -51,14 +61,18 @@ in code, docs, deployment, and import-tool settings.
   outside the mask before nodes/edges are built. Bundle generation refuses on
   `error`/`leak`. See `docs/walkable.md`.
 - `import-v2.html` — the six-step authoring wizard (Building → Floors →
-  Placement → Connections → Walkable → Artifacts). It shares `import.html`'s
-  config key and modules; all v1 controls live in per-step Advanced blocks. The
-  Building step's advanced **floor offset** shifts effective floor ids by N
-  levels (`sourceFloorId` preserves the original), which is how an elevated
-  skybridge plan labelled `01` can display at picker level 2. The artifact step
-  preflights changed buildings and downloads one ZIP with the config, OSM paths,
-  changed bundles, and **all floor JSONs for affected buildings** (no separate
-  floor upload). See `docs/apps.md`.
+  Placement → Connections → Walkable → Artifacts) and the production bundle
+  generator. It shares `import.html`'s config key and modules; all v1 controls
+  live in per-step Advanced blocks. The Building step's advanced **floor
+  offset** shifts effective floor ids by N levels (`sourceFloorId` preserves
+  the original), which is how an elevated skybridge plan labelled `01` can
+  display at picker level 2. Bundle generation applies the walkable mask and
+  appends v2 `sameFloor` matrices (best-effort; catch leaves blocks without a
+  matrix). Config URLs are normalized relative. The artifact step preflights
+  changed buildings and downloads one ZIP with the config, OSM paths, changed
+  bundles, **all floor JSONs for affected buildings**, a manifest and
+  `APPLY.txt` (no separate floor upload); "Download all navgraph bundles" is a
+  single `oropendula-navgraphs-<stamp>.zip` with a manifest. See `docs/apps.md`.
 - `geo.mjs` — the registration math, shared by everything: `DXF_SCALE`,
   `metresPerDegree`, `dxfCoordsToLonLat`, `lonLatToDxf` (inverse),
   `makeToLL(building, floor)` (floor-level origin/offset wins, AS106 style).
@@ -67,21 +81,30 @@ in code, docs, deployment, and import-tool settings.
   and import.html all import from here.
 - `campus.mjs` — the tiered router. `extractPortals(shapes, toLL)` pulls
   elevators/stairs/exits from tagged DXF layers; `buildCampusRouter(buildings,
-  outdoorShapes?)` links connectors across floors, builds the macro graph over
-  building exits, and answers `route(startLL, endLL, {startFloor, endFloor})`.
-  Each connector carries an explicit first-stop `anchor` — a kind missing on
-  the ground floor anchors on its first upper-floor stop (looking the ground
-  stop up directly passed `undefined` into `distLL` and crashed).
-  Also exports `shapeSegments` (true geometry from `items` — see below).
+  outdoorShapes?, ignorePortals?)` links connectors across floors, builds the
+  macro graph over building exits/connectors/bridges, and answers
+  `route(startLL, endLL, {startFloor, endFloor, avoidPortals})`. Each connector
+  carries an explicit first-stop `anchor` — a kind missing on the ground floor
+  anchors on its first upper-floor stop (looking the ground stop up directly
+  passed `undefined` into `distLL` and crashed). It validates/consumes v2
+  `floor.sameFloor` matrices (via `sameFloorMatrixFromBundle` and descriptor
+  mapping; fallback computes one attach + Dijkstra per macro node) and exports
+  the matrix helpers (`campusAttachPortal`, `macroNodeDescriptor`,
+  `campusMacroNodes`, `computeSameFloorMatrices`), layer predicates
+  (`isWallLayer`, `isDoorLayer`) and `shapeSegments` (true geometry from
+  `items` — see below).
 - `osm.mjs` — translates OSM road/path data into the custom shape format on a
   `PATHS` layer (see below). Direct reader over the basemap PMTiles archive.
 - `pmtiles-node.mjs` — dependency-free PMTiles v3 reader (header + leaf-dir
   walk + Hilbert tile IDs) for Node; used by the smoke tests and `gen-osm.mjs`.
   Byte-identical output to the official library.
-- **`buildings-config.json`** (repo root) — the building registrations. index.html
-  fetches it at boot (top-level await; **no fallback** — the app will not boot
-  without it). Produced by import.html.
-- **`import.html`** — the building/floor import tool: upload a building JSON
+- **`buildings-config.json`** (in `src/`, the site root) — the building
+  registrations. `app.html` and `index.html` fetch it at boot (top-level await;
+  **no fallback** — the app will not boot without it). Produced by the import
+  tools. Floor `url` and bundle `graphUrl` entries are relative (no leading
+  slash; legacy `index.html`/`import.html` still use root-absolute paths in
+  places).
+- **`import.html`** — the v1 building/floor import tool: upload a building JSON
   (prebuilt by the external DXF extractor; DXF is *not* parsed in-browser),
   prefill from its metadata (`building_code`/`building_name`/`level`), drag the
   plan onto the basemap (draggable datum dot + rotation ring, arrow-key nudges,
@@ -91,12 +114,14 @@ in code, docs, deployment, and import-tool settings.
   takes the convex hull of the floor's wall endpoints, forces the floor's
   rotation to the parent's, then solves a translation only. Persists
   work-in-progress to localStorage. Its **Deploy** section writes a drop-in
-  `buildings-config.json` (with every floor's portal cache), `osm-paths.json`
-  (in-browser PMTiles decode, same bbox/schema as gen-osm.mjs), and on demand
-  per-building navGraph bundles (`<id>.nvg.gz`, generated by the bundle worker).
-  Its deploy diff compares the draft config with the deployed one by building id
-  and can download a single ZIP containing the full config, full OSM cache, and
-  only the affected buildings' bundles.
+  `buildings-config.json` (with every floor's portal cache, legacy leading-slash
+  URLs), `osm-paths.json` (in-browser PMTiles decode, same bbox/schema as
+  gen-osm.mjs), and on demand per-building navGraph bundles (`<id>.nvg.gz`,
+  generated by the bundle worker). It does **not** append v2 same-floor
+  matrices; use `import-v2.html` for production bundles. Its deploy diff
+  compares the draft config with the deployed one by building id and can
+  download one ZIP containing the full config, full OSM cache, and only the
+  affected buildings' bundles; floor JSONs are uploaded separately in v1.
   MapLibre gotchas hit here: this build's `Evented.on()` returns
   `{unsubscribe}`, **not** the marker (never chain `.on(...).addTo(...)`), and
   `LngLat` properties are `lng`/`lat`. Marker handlers must read the placement
@@ -119,29 +144,20 @@ in code, docs, deployment, and import-tool settings.
   bearing. See `docs/magnetometer.md`.
 - `locate.mjs` — map-matching particle filter. `ParticleFilter` advances each
   particle one step per detected step and weights by `isWalkable`. `corridorAxis
-  (isWalkable, ll)` ray-casts the free space to find a corridor bearing (null in
-  open rooms). `HeadingDriftCalibrator` is the older corridor-only drift trimmer
-  (kept for reference; the app now uses `CompassSnapper`). **Recovery is
+  (isWalkable, ll)` ray-probes free space for a corridor bearing (null in open
+  rooms), retained as a standalone geometry helper/tests; the frontends no
+  longer call it after heading-field removal. `HeadingDriftCalibrator` is the
+  older corridor-only drift trimmer kept for reference/tests. **Recovery is
   anchored, never per-particle:** when almost the whole cloud is off-plan it
   re-seeds around the last healthy mean (or the best walkable particle) with a
   swept spray; snapping each particle with `nearestWalkable` could land on the
-  far side of a wall and let the walker "walk through" it.
-- `headingfield.mjs` — the floor's **allowed compass directions**. `buildPassages
-  (nodes, adj, doorsM, segments)` turns every navgraph edge and every interior
-  doorway into a bearing-bearing segment (built inside the navgraph worker);
-  `makeHeadingField(passages, {toM})` is the spatial index + bearing histogram
-  (`query(ll)` -> candidate bearings + a `confidence`). The axis comes from a
-  structural histogram weighted by `(length/distance)^2`, so a long corridor
-  passage dominates the short cross links; confidence is the unweighted mass
-  within ±20° of that axis (about 1 in a corridor, 0.5 at a T, 0.3 in a square
-  room). `CompassSnapper` snaps the live heading to the nearest candidate and
-  holds it until a deliberate turn.
-  Advanced Settings → Debug → **Show heading field (debug)** paints the selected
-  floor's bearings on a 2 m grid (top 3 candidates, confidence-coloured), plus
-  graph nodes in passages under 1.25 m wide so narrow hallways are not missed.
-  The background is green where the field passes the snapper gate and amber
-  where it is too weak to snap.
-  See `docs/headingfield.md`.
+  far side of a wall and let the walker "walk through" it. Free-roam forbidden
+  footprints are strongly down-weighted (0.02), not hard-blocked.
+- Heading field / `headingfield.mjs` — **removed**. `CompassSnapper`,
+  `buildPassages`, `makeHeadingField`, `ensureHeadingField`, corridor heading
+  snapping, the corridor badge and the debug heading-field overlay no longer
+  exist; bundles omit heading data and frontends use the calibrated compass/trim
+  + GPS course.
 - `doorways.mjs` — physical doorways. `doorwaysFromShapes(shapes, toLL)` clusters
   DOOR/DOORS-layer leaves (double doors into one opening) and turns each into a
   **wall-aligned barrier** (the wall gap, using the leaf's swing arc when drawn),
@@ -150,11 +166,15 @@ in code, docs, deployment, and import-tool settings.
   blocking and the Room Pin door lookup.
 - `roompin.mjs` — **Room Pin** ("Locate by room"): turn an exact room number into
   a manual PDR anchor just outside its door. See the Room Pin section below.
-- `arbiter.mjs` — `PositionArbiter` runs GPS and PDR **at the same time** and
-  picks the smaller uncertainty (GPS `coords.accuracy` vs a PDR error that grows
-  with distance walked). Hysteresis stops flapping; a validity gate rejects
-  indoor fixes that land in a wall; a good fix re-seeds the filter (GPS as a
-  free anchor). No mode switch — transitions happen automatically.
+- `arbiter.mjs` — `PositionArbiter` runs GPS and PDR **at the same time**:
+  once PDR exists it is the default source, indoor/implausible GPS hands over to
+  PDR immediately, and outdoors GPS overrides free-roaming PDR only when
+  `accuracy <= gpsOverrideAccuracyM` (default 3 m) or PDR is uninitialized.
+  PDR's distance-growing uncertainty feeds the filter cap/re-seed decisions and
+  display; hysteresis stops flapping on non-immediate changes. Outdoor GPS
+  seeds the cloud when uninitialized, on the first outdoor fix <=20 m once per
+  session, or when more accurate than `pdrAccuracy()`; indoor fixes never seed.
+  No mode switch — transitions happen automatically.
 - `locate-test.html` — **test-only** live map for positioning: loads the floor
   plans + basemap, draws the GPS fix (blue) and the GPS/PDR estimate (red) with
   its uncertainty circle, heading arrow and breadcrumb trail, and lets you tap
@@ -165,28 +185,33 @@ in code, docs, deployment, and import-tool settings.
   drives the live marker from the arbiter (GPS + PDR). "I'm Here" stops GPS
   and taps a manual anchor (for when the fix is wrong); "My Location" starts
   GPS again.
-- `app.html` — the production Navigator frontend: the same modules and
-  navigation logic as index.html behind a mobile-first UI (route preview card,
-  calibration modal, cached navGraph bundle boot, place search/favorites,
-  first-load tour). Planning a route **keeps the current floor and fits the whole
-  route** (no zoom-to-destination), and reveals the destination pin even when it
-  is on another floor (`destinationRevealed`); the first-load tour's Next button
-  has a deliberate cooldown (2.5 s on the big modal pages, 1 s on the spotlight
-  steps) and greys out while disabled. Every screen has a **← Back** control
-  except Welcome, whose choices are **Yes, tutorial please** and **No, skip
-  tutorial**; Back reverses the spotlight, returns from the summary to the last
-  step, and skips the real calibration modal when reversing the intro.
-  **Desktops get a shorter tour**: the
-  positioning pages (GPS, calibration, correcting yourself) and the GPS
-  spotlight step are skipped, and the GPS control is hidden — the manual pin is
-  the desktop position input. Detection is capability-based (no touch +
-  fine/hover pointer); touch laptops and tablets keep the full tour, and the
-  same check suppresses the auto-opened calibration modal. See
-  `docs/apps.md`.
+- `app.html` — on this branch the **minimal-nav two-point route planner**
+  (`const MINIMAL_NAV = true`): the same core routing/search modules and
+  retained live-navigation code, but GPS/PDR/compass controls, Follow, Room Pin,
+  door blocking, calibration modal/tour, heading/particle debug controls are
+  hidden or disabled. Visible UI: stacked A/B origin/destination bars with
+  Drop Pin buttons, both Search buttons committing both bars, place/room/
+  building search with ≥2-char suggestions, origin-only/destination-only
+  destination card, dropped pins, floor stepper, 2D/3D view, route card,
+  Route preference, Share (rooms only), and Show regions debug. Destination-only
+  search selects the destination floor and flies there; origin routing selects
+  the origin floor and fits the route bounds. Origin and destination 2D markers
+  stay visible across floors (`destinationRevealed` is legacy/no longer a
+  visibility gate). The route card has a total card toggle and
+  `From <origin> to <destination>` title; distance/time show in the status chip
+  and step rows (the old route-card meta row is gone). Global favorites remain
+  readable/starred in suggestions but Save/vote route controls are hidden;
+  Request an Addition is a raw link in both suggestion dropdowns. The retained
+  full-Navigator tour/calibration/Room Pin/blocked-door/live UI code is kept
+  for `main` and documented in `docs/apps.md` as dormant here. The first-load
+  tour's cooldown/Back/capability-based desktop filtering remain in that
+  retained code.
   **Room deep links:** `?code=<building-code><room>` (SU112, BMH114A) resolve
-  the room, switch to its floor, fly there and pin it as the destination. No
-  route is planned (a cold load has no live start), and the first-load tour /
-  calibration prompt are suppressed for a deep link.
+  the room, switch to its floor, fly there, fill the destination bar and pin it
+  as the destination. No route is planned on a cold load, but `lastDestHit` is
+  set so adding an origin routes immediately. Unknown building/room statuses are
+  in the splash hide regex. Tour/calibration prompts are globally disabled by
+  `MINIMAL_NAV`, not just for deep links. See `docs/apps.md`.
 - `places.mjs` — place nicknames and the shared room lookup used by
   `app.html`, `places.html`, `roompin.mjs` and smoke: `findBuilding` /
   `splitRoomQuery` / `findRoom` / `findRoomExact` / `doorwayFor`, `normRoom`,
@@ -373,7 +398,8 @@ stores the result on each floor entry of `buildings-config.json` as
 
 ## Performance
 
-The campus grew to 24 buildings / 75 floors and load was once ~40 s. Fixes so far:
+The campus is now 26 buildings / 79 floors (it was 24 / 75 when these
+measurements were taken) and load was once ~40 s. Fixes so far:
 
 1. **Portal cache** (above) — skips `extractPortals` (~4 s).
 2. **Exit distance matrix, O(k) not O(k²)** — the macro graph used to call
@@ -382,21 +408,26 @@ The campus grew to 24 buildings / 75 floors and load was once ~40 s. Fixes so fa
    `attach(ll)` (visible nodes + stub distances), `dijkstraFromAttach(att)`
    (one Dijkstra from an attachment set), `distToAttach(run, att)`, and
    `pathToAttach(run, att)`. `buildCampusRouter` attaches each exit once and
-   runs **one Dijkstra per exit** to fill the whole floor matrix; `buildingAt`
-   uses a per-floor bbox reject + `attach`; and `attachToFloor` /
-   `outdoorAttachment` compute route costs from one attach + one Dijkstra, with
-   polylines materialised only for the exits the route actually uses. Result:
-   `buildCampusRouter` 29 s → ~3 s, per-route
+   runs **one Dijkstra per exit** to fill the whole floor matrix (or consumes
+   the v2 bundle's precomputed `sameFloor` matrix, falling back to this only on
+   absent/invalid data); `buildingAt` uses a per-floor bbox reject + `attach`;
+   and `attachToFloor` / `outdoorAttachment` compute route costs from one
+   attach + one Dijkstra, with polylines materialised only for the exits the
+   route actually uses. Result: `buildCampusRouter` 29 s → ~3 s, per-route
    934 ms → ~70 ms. The API is exact (same visibility test as `findPath`), so
    no behaviour change.
+   Bundle decode dead code (`blockedPercent`) was removed from
+   `buildGraphState`/`decodeFloor` stats, a major startup-time win
+   (`26ad5f7`); v2 bundles also cache the macro-node same-floor matrices so the
+   common boot path no longer runs one Dijkstra per macro node (`c0ce420`).
 3. **OSM paths cache** — `osm-paths.json` (bbox + shapes) is decoded from the
-   pmtiles archive once; index.html loads it when its bbox covers the campus,
-   else decodes live. Removes ~6 s. **Regenerate and deploy `osm-paths.json`
-   whenever the building set / campus bbox changes** (the cache stops
-   covering). Normal path: `import.html`'s **Download osm-paths.json** button
-   (manual, in-browser decode via osm.mjs; same bbox and schema, verified
-   bit-identical against the checked-in cache); `gen-osm.mjs` is the CLI
-   fallback.
+   pmtiles archive once; `app.html`/`index.html` load it when its bbox covers
+   the campus, else decode live. Removes ~6 s. **Regenerate and deploy
+   `osm-paths.json` whenever the building set / campus bbox changes** (the cache
+   stops covering). Normal path: the import tool's **Download osm-paths.json**
+   button (`import-v2.html` also includes it in the deploy ZIP; manual,
+   in-browser decode via osm.mjs; same bbox and schema, verified bit-identical
+   against the checked-in cache); `gen-osm.mjs` is the CLI fallback.
 4. **Selective floor drawing** — floor plans used to be added to the map for
    every floor at boot (visible), then hidden once the picker was ready, so all
    plans flashed during load and map time went to floors nobody viewed.
@@ -408,38 +439,54 @@ The campus grew to 24 buildings / 75 floors and load was once ~40 s. Fixes so fa
    on demand. Layers are inserted before `portals` so dots/route stay on top.
 5. **Server compression + HTTP/2** — nginx was serving every text asset raw
    over HTTP/1.1. `gzip on` + explicit `gzip_types` (json/js/mjs/…) in the
-   http block cuts the first load from ~13 MB to ~1 MB (floor JSONs ~20x:
-   AS119-01 1.13 MB → 53 KB; style.json 603 KB → 24 KB), and `http2 on`
-   multiplexes the parallel floor fetches over one connection. Config lives in
-   `/etc/nginx/nginx.conf` (the server block itself; `default.d/cache.conf`
-   keeps `expires -1` → cheap 304 revalidation, so deploys are never stale).
-6. **Parallel boot** — index.html used to `await` each floor fetch in a
+   http block cuts the first load from ~13 MB to ~1 MB (historical pre-minification
+   figures: AS119-01 1.13 MB → 53 KB; style.json 603 KB → 24 KB), and
+   `http2 on` multiplexes the parallel floor fetches over one connection. Config
+   lives in `/etc/nginx/nginx.conf` (the server block itself;
+   `default.d/cache.conf` keeps `expires -1` → cheap 304 revalidation, so
+   deploys are never stale). Floor JSONs were subsequently minified/redacted to
+   whitelisted layers/fields (~15.7 MB JSON / 1.9 MB gzip across 79 floors).
+6. **Parallel boot** — the pages used to `await` each floor fetch in a
    `for` loop (network serialized with CPU) and only then fetched OSM.
-   It now prefetches **every** floor JSON concurrently at module load
+   They now prefetch **every** floor JSON concurrently at module load
    (`floorPrefetch`, storing `{data}|{error}` so a failure cannot surface as
    an unhandled rejection) and starts the OSM cache fetch using a
    config-derived bbox (`outdoorBBoxFromConfig`, covering portals only;
    `gen-osm.mjs` also includes each floor's `wallBBox`), so
    neither waits for navGraphs. `style.load` awaits the prefetches and builds
-   floors sequentially (CPU-bound), yielding per floor so the status line
-   paints. `<link rel=modulepreload>` for the three maplibre modules and
+   floors sequentially (CPU-bound), time-slicing in ~16 ms budgets with
+   `scheduler.yield()` (MessageChannel fallback) instead of one clamped timer
+   per floor so the status line paints without timer-stack delay. After the last
+   floor, boot sets `statusText` to `Preparing map...`
+   and awaits **two `requestAnimationFrame`s** before the synchronous
+   `buildCampusRouter` + map/structure build: a single rAF resolves before
+   paint, so two guarantee the final status is painted instead of leaving the
+   splash frozen on the last floor count. `<link rel=modulepreload>` for the
+   MapLibre modules **and every local module statically imported by
+   `app.html`** (the list is manual - keep it in sync with the imports) plus
    `preload as=fetch` for buildings-config/osm-paths start those downloads
-   during HTML parse. Measured from the live site: floor network 12.6 s serial
-   raw → 1.3 s parallel gzipped.
+   during HTML parse. `app.html` has **no runtime Turf dependency**: the CDN
+   script was removed and its few uses were replaced by the local `discRing`
+   helper and hand-built GeoJSON Features (`location-heading`,
+   `wallFeatureCollection`, accuracy/avatar discs). (`index.html` still loads
+   Turf for its calibration line-walk.) Measured from the live site: floor
+   network 12.6 s serial raw → 1.3 s parallel gzipped.
 
 Before cached bundles, the remaining first-load cost was **CPU on the main
 thread**: with the then-current 8 buildings / 17 floors, `buildGraph` measured
 ~6.7 s and `buildCampusRouter` ~2.5 s. The per-building `.nvg.gz` bundles now
-avoid the visibility-graph build; the worker/synchronous path remains for a
-missing or stale bundle (and the import tool).
+avoid the visibility-graph build (and v2 bundles also supply the same-floor
+macro matrices); the worker/synchronous path remains for a missing or stale
+bundle (and the import tool).
 
 ## The OSM layer (osm.mjs)
 
-The basemap at `https://uaa-campus-map.net/style.json` is a Protomaps
-extract of OpenStreetMap served as one PMTiles archive
-(`https://uaa-campus-map.net/scak.pmtiles`, South Central Alaska,
-max zoom 15, CORS `*`). **No Overpass** — the app already downloads this
-archive for the basemap.
+The basemap at `./style.json` is a Protomaps extract of OpenStreetMap served as
+one PMTiles archive (`./scak.pmtiles`, South Central Alaska, max zoom 15, CORS
+`*`; `style.json` references `pmtiles://./scak.pmtiles`). `app.html` and the
+newer tools use these relative paths; legacy `index.html` still uses
+root-absolute/CDN URLs. **No Overpass** — the app already downloads this archive
+for the basemap.
 
 - `loadOsmShapes({url, bbox, zoom=15, fetchTile?})` fetches the z15 tiles
   covering `bbox`, decodes MVT with a **small built-in decoder** (no runtime
@@ -513,16 +560,22 @@ showRoomLabels, wallLayerId?, roomLayerId?}]}`.
 - All plans are inches (`DXF_SCALE = 0.0254`); a "mm" scaling attempt was
   wrong and was reverted. Whatever you set **must** go through `makeToLL` so
   walls, labels, portals and the import tool all agree.
-- Floor JSONs come from the external DXF extractor. It drops lines drawn with
-  a dashed linetype (HIDDEN, DASHED, overhead, grids, centre/neighbour
-  outlines) and records the count in `shapes_dashed_dropped`. Those are
-  drafting data, not walls. The JSON does **not** store linetype, so a refresh
-  is not auditable from the repo: eyeball any floor whose `wall`/`walls`/
-  `window` layers change, and regenerate that building's `.nvg.gz` when they
-  do. Door/stair/elevator layers must stay untouched; `node smoke.mjs portals`
-  proves the cached portals still match a fresh extraction. The Oct 2026
-  refresh changed walls only on AS105-02, AS121-03 and AS150-02; those three
-  bundles were regenerated.
+- Floor JSONs originate from the external DXF extractor, but the files shipped
+  in `src/` are **already minified/redacted production exports**, not raw
+  extractor output: top-level metadata + `text_lines` + `shapes`, with each
+  shape limited to `bbox`, `closed`, `layer` and `items` (unused `stroke`,
+  `fill`, `width`, `wall_fix` removed) and only whitelisted wall/door/portal/
+  flood layers kept (`wall`/`walls`/`window`/`windows`/`glass`/`counters`/
+  `new-walls`, `door`/`doors`, `elevator`/`elevators`/`stair`/`stairs`,
+  `panels`/`partition`/`partitions`). The external extractor's dashed-line
+  filtering, `shapes_dashed_dropped` and raw layer data are therefore not in
+  the shipped files; `src/floorjson.html` is the viewer/exporter for inspecting
+  and safely re-running that pipeline (see `docs/floorjson.md`). A refresh is
+  not auditable from the repo: eyeball any floor whose wall layers change, and
+  regenerate that building's `.nvg.gz` when they do. Door/stair/elevator layers
+  must stay untouched; `node smoke.mjs portals` proves the cached portals still
+  match a fresh extraction. The Oct 2026 refresh changed walls only on AS105-02,
+  AS121-03 and AS150-02; those three bundles were regenerated.
 
 Current data: **26 registered buildings, 79 floors** (see
 `buildings-config.json`; AS112 is registered). Effective exterior doors are the
@@ -599,9 +652,8 @@ and a learned "mouse sensor"/optical flow was judged the wrong tool for a
   (`HeadingTracker.bias = base + trim`), applied live while dragging and
   persisted as `pdr-heading-trim`. The calibration walk is authoritative - it
   absorbs the trim into the base and recentres the slider - so the two can
-  never double-count. Note that the base itself now decays by ×0.95 per step
-  whenever the corridor snapper is not locked (see the hallway bullet below);
-  only the manual trim is fixed.
+  never double-count. The base calibration bias is fixed (the old corridor
+  snapper decay was removed with the heading field).
 - **Compass/gyro fusion and magnetic interference** (`motion.mjs`,
   `magnetometer.mjs`). **Production runs `fusion: false`**: the consistency gate
   could classify a legitimate compass as "disturbed" and freeze the heading, so
@@ -610,11 +662,12 @@ and a learned "mouse sensor"/optical flow was judged the wrong tool for a
   `locate-test.html` and experiments; pass `fusion: true` to `createMotion` to
   enable them. The rest of this bullet describes that experimental path.
   The compass is now one *witness*, not truth. The gyro is
-  integrated continuously (with the device rate rotated into the world frame by
-  `worldYawRate`, so a tilted phone measures yaw correctly), its bias is learned
-  slowly while the compass is trusted and the walker is moving steadily, and a
-  **consistency gate** rejects a compass that disagrees with the gyro
-  prediction for two consecutive samples. The heading then **coasts on the
+  integrated on every non-idle sample (after `idleFreezeS = 2 s` without a
+  step, integration and bias learning pause; the device rate is rotated into the
+  world frame by `worldYawRate`, so a tilted phone measures yaw correctly), its
+  bias is learned slowly while the compass is trusted and the walker is moving
+  steadily, and a **consistency gate** rejects a compass that disagrees with the
+  gyro prediction for two consecutive samples. The heading then **coasts on the
   gyro** until the compass agrees again for a few samples; gating is on
   rotation consistency with a **recent-peak** turn-rate-scaled lag budget, never
   on absolute offset, so a real turn cannot be mistaken for drift (the old
@@ -626,60 +679,25 @@ and a learned "mouse sensor"/optical flow was judged the wrong tool for a
   magnetometer, when the platform exposes it, also feeds `MagneticFieldTracker`
   (instant magnitude/disturbance signal) and a one-time figure-8 iron fit.
   After `maxUntrustedS` a doubtful absolute compass is re-accepted; outdoors the
-  GPS course is an independent absolute witness, indoors the heading field is.
-  The honest limit: a locally consistent distortion over a whole corridor is
-  invisible to the gate and cannot be removed by an iron fit — the plan and GPS
-  remain the absolute references. The production app passes `fusion: false`, so
-  this path is only active in `locate-test.html` and experiments.
-- **Hallway heading-drift correction** (`CompassSnapper` in `app.html` and
-  `index.html`; `HeadingDriftCalibrator` remains the older reference class).
-  The compass drifts indoors; a person walking a
-  narrow hallway walks parallel to the walls, so the floor plan can correct it.
-  The snapper locks as soon as the heading field is confident enough
-  (`confidence >= 0.4`) and the heading is within 35° of a candidate direction -
-  there is **no straight-step arming requirement**. While locked, a small
-  proportional correction (`gain 0.5`, clamped to 3°/step, 3° deadband) is
-  added each step to `baseHeadingBias` -> `applyHeadingTrim()`, i.e. the SAME
-  bias the compass arrow, PDR and trim slider share (so one fix corrects all
-  three; the filter's own `headingBias` is left alone to avoid double-counting).
-  An **intentional turn** (a >25° step or >35° net over 3 steps) releases the
-  lock and re-locks on the new direction when the field is confident. A **slow
-  sustained turn** (never >35° over 3 steps) also releases via a longer
-  6-step/20° trend, and while a turn is developing no correction is applied, so
-  the snapper cannot fight a legitimate turn or leave the heading short of it.
-  At a **skybridge landing** the plan's bearing histogram is right but too
-  mixed to clear `minConfidence` (AS120-02: one candidate, confidence 0.31), so
-  the app falls back to `corridorAxis` on the BOUND floor (9:1 aspect) and locks
-  to that axis; open rooms fail the aspect test. Free roam disables snapping
-  only when the estimate is genuinely off-plan, so a stray indoor GPS fix cannot
-  switch the lock off over a bridge.
-  **While the snapper is not locked, `baseHeadingBias` decays by ×0.95 per
-  step** toward the raw compass, so a bad correction (or a stale
-  walk-calibration offset) can recover; the ±45° manual trim does not decay.
-  This includes open rooms, free roam, a GPS-sourced estimate and a missing
-  heading field. Decay is suppressed while snapping is disabled and during the
-  guided calibration walk. A small on-map pill (`#corridor-badge`) shows while
-  locked.
-  The older reference class's axis comes from **`corridorAxis`** (locate.mjs), a
-  runtime ray-cast from the current PDR estimate over `navGraph.isWalkable`: it
-  measures the full free chord ALONG a candidate bearing vs the full chord
-  ACROSS it and demands
-  **aspect ratio ≥ 9:1** (`maxM = 15 m` caps each ray, so the measurable chord
-  is up to 30 m; the widest detectable hallway is `2·maxM/9 ≈ 3.3 m`). The smoke
-  test compares this with a looser 6:1 gate using 17 m rays (measurable chord up
-  to 34 m, widest hallway ≈ 5.7 m), which fires more often (measured
-  **6.4% → 12.1% over 8907 samples on all floors**) while still rejecting
-  squarish rooms; the looser values are a test comparison, not the live default.
-  The sum-of-opposite-rays geometry
-  makes the gate honest:
-  open rooms/atria, wide lobbies, intersections (the cross-corridor blows up the
-  across-run) and L-corners (both chords long) all return `null`, so the heading
-  is only snapped where the axis is unambiguous. A coarse 24-direction sweep
-  finds the rough axis, a ±8° sweep at 1° refines it to ~1°; rays are memoised.
-- **GPS and PDR run simultaneously** — no indoor/outdoor mode flag. The arbiter
-  picks the smaller uncertainty with hysteresis. Critical: indoor GPS accuracy
-  is often optimistically small *and wrong*, so fixes landing in a wall (when
-  near a known building) are discarded. GPS acts as a free anchor when good.
+  GPS course is an independent absolute witness. The honest limit: a locally
+  consistent distortion over a whole corridor is invisible to the gate and
+  cannot be removed by an iron fit — the plan and GPS remain the absolute
+  references. The production app passes `fusion: false`, so this path is only
+  active in `locate-test.html` and experiments.
+- **Heading-field/corridor snapping removed.** `headingfield.mjs` and all its
+  consumers (`CompassSnapper`, passages, `ensureHeadingField`,
+  `#corridor-badge`, debug heading-field overlay, base-heading-bias decay) were
+  deleted. `locate.mjs` keeps `corridorAxis` and `HeadingDriftCalibrator` as
+  standalone tested helpers, unused by `app.html`/`index.html`; PDR heading is
+  the calibrated compass + trim and GPS course, with no floor-plan snapping.
+- **GPS and PDR run simultaneously** — no indoor/outdoor mode flag. Once PDR
+  exists it is the default source; indoor/implausible fixes hand over to PDR
+  immediately with no hysteresis. Outdoors GPS overrides free-roaming PDR only
+  when the fix is `<= gpsOverrideAccuracyM` (3 m) or PDR is uninitialized. PDR's
+  own uncertainty (growing with distance walked) feeds the filter cap, GPS
+  re-seed decisions and display accuracy. Critical: indoor GPS accuracy is often
+  optimistically small *and wrong*, so fixes landing in a wall (when near a
+  known building) are discarded. GPS acts as a free anchor when good.
   **PDR walkability spans the whole floor level, and off-plan is not a wall.**
   A navgraph raster ends at its own wall bbox (padded by one clearance);
   `isWalkable` is false everywhere beyond it. That edge is **not a wall - it is
@@ -693,8 +711,7 @@ and a learned "mouse sensor"/optical flow was judged the wrong tool for a
     still block, a gap between separate buildings still blocks (nothing walkable
     in between), but a shared opening is continuous. The **arbiter** and
     `isOutsideBuildings` use this strict union (`insideBuilding` = any same-level
-    walkable raster), and it feeds `corridorAxis` so drift is corrected in
-    whichever plan the estimate is in. **`nearestWalkable` MUST short-circuit:**
+    walkable raster). **`nearestWalkable` MUST short-circuit:**
     a naive union hands every plan the full radius, and a plan the point is far
     outside spirals every ring (~0.2 s each) - "I'm Here"/floor change took
     ~0.8 s. It returns `ll` immediately when the point is already walkable,
@@ -724,12 +741,12 @@ and a learned "mouse sensor"/optical flow was judged the wrong tool for a
   this). **Outdoors PDR must not be tied to the floor plan at all**:
   whenever the latest believable fix is outside the bound building, the filter
   enters **free roam** (`ParticleFilter.setFreeRoam(on, isAllowed)`), which
-  lifts the walkability weighting and snap-back recovery. It is **constrained
-  to "outside every building that has a plan on this floor"**
-  (`isOutsideBuildings`, built in index.html's `ensureLocator` from the
-  same-level floors' navgraphs): the cloud flows around building footprints
-  instead of cutting through them, while a skybridge passing over a building
-  with no floor at this level stays free. The app also enables free roam when
+  lifts the walkability weighting and snap-back recovery. It is **strongly
+  down-weighted inside every building that has a plan on this floor**
+  (`isOutsideBuildings`, built in `ensureLocator` from the same-level floors'
+  navgraphs; forbidden particles get weight 0.02 rather than a hard zero),
+  so the cloud flows around building footprints in practice; a skybridge passing
+  over a building with no floor at this level stays free. The app also enables free roam when
   the estimate is within **3 m of an exterior door** or already outside every
   plan, so PDR can leave a building through its doorway band without GPS. PDR drives the estimate there; GPS
   overrides the displayed source only with a **very good fix,
@@ -778,11 +795,12 @@ and a learned "mouse sensor"/optical flow was judged the wrong tool for a
   (they carry no floor). The status line reports the bound `ASxxx NN`.
 - **Step-length calibration** is in the index.html "Calibrate walking model"
   panel (it replaced the old nav sidebar): place a start and end point on the
-  map (green/
-  red markers, straight-line distance via turf), press Start, walk the line,
-  press End → step length = distance / steps counted. Apply stores it to
-  `StepLengthModel.base` and `localStorage['pdr-step-base']` (restored on load).
-  The panel has a "Done · Hide" button.
+  map (green/red markers, straight-line distance via Turf), press Start, walk
+  the line, press End → step length = distance / steps counted. Apply stores it
+  to `StepLengthModel.base` and `localStorage['pdr-step-base']` (restored on
+  load). The panel has a "Done · Hide" button. In `app.html` the calibration
+  modal/method buttons are hidden in minimal-nav; the retained full-Navigator
+  calibration flow belongs to the non-minimal UI.
 - **Heading calibration rides on the same walk.** During the line walk the
   device orientation is known (the phone points along start→end), so the panel
   also accumulates the mean heading and computes the offset from the line's
@@ -816,12 +834,16 @@ and a learned "mouse sensor"/optical flow was judged the wrong tool for a
   course change ≤40° AND circular concentration R ≥ 0.75 of the fix courses -
   the endpoint check alone is blind to curves wrapping past 180° within the
   window), pause-free (≤1.5 s internal step gaps), fix accuracy ≤15 m
-  throughout, and walking-range Doppler speeds. Accuracy is **dynamic, not a
-  hard 10 m cutoff**: beyond 10 m ("fine") the speed and position
-  uncertainties of a fix scale with its reported accuracy, so coarse-GPS
-  samples are wider and the 90%/±6% confidence gate simply demands
-  proportionally more walking before the claim opens (the same walk scores
-  98.3% at 10 m and 92.7% at 15 m in the tests); at a leg boundary the
+  throughout (`minFixAccuracyM`; >15 m rejected), fix edges within 2 s of the
+  first/last step, cadence 0.5–3.5 Hz, ≥70% of fixes reporting walking speed in
+  `[0.45, 2.4] m/s`, Doppler usable only with ≥3 pairs spanning ≥80% of the
+  step-time window (else position fallback must show that speed), and resulting
+  step length in `[0.3, 1.5] m`. Accuracy is **dynamic with a hard outer
+  cutoff**: fixes >15 m are rejected; between 10 and 15 m the Doppler **speed**
+  sigma (not position) scales beyond 10 m, while **position** sigma is linear in
+  reported accuracy at all accuracies, so coarse-GPS samples are wider and the
+  90%/±6% confidence gate demands proportionally more walking before the claim
+  opens (the same walk scores 98.3% at 10 m and 92.7% at 15 m in the tests); at a leg boundary the
   interval's walking speed is taken
   from the walking endpoint only, so a decaying stationary speed cannot pull
   the distance (and the base) low. **Turns are allowed when the walker pauses
@@ -836,8 +858,9 @@ and a learned "mouse sensor"/optical flow was judged the wrong tool for a
   speed scale bias does not average away); a "calibrated" claim additionally
   needs ≥20 steps, ≥10 m, ≥2 segments and early/late agreement. The sidebar
   panel and the amber/green dot inside the "Calibrate walking model" button
-  show the live estimate, the confidence of being within ±6%, the 90% interval
-  and the speed/position weight mix - and it updates while the user walks,
+  (index.html/full Navigator; hidden in minimal-nav `app.html`) show the live
+  estimate, the confidence of being within ±6%, the 90% interval and the
+  speed/position weight mix - and it updates while the user walks,
   even before the first sample: current GPS accuracy and Doppler speed, the
   steps/duration of the current stretch, and the newest attempt's outcome or
   reject reason ("turned without pausing", "stretch too short", "stopped
@@ -921,12 +944,12 @@ floor JSON or a navGraph bundle.
 **It takes category arguments so you don't run the whole suite every time**
 (`node smoke.mjs --list` shows them): `align, walkability, pdr, corridor,
 arbiter, portals, router, osm, multifloor, motion, magnetometer, autocal,
-anchorcal, headingfield, doorways, roompin, walkable, places`. No args =
+anchorcal, doorways, roompin, walkable, places`. No args =
 everything (the full gate is minutes, dominated by `router`/`multifloor` and the
 live OSM fetch). The groups that need no shared floor corpus (`motion
-magnetometer pdr arbiter autocal anchorcal headingfield doorways roompin
-walkable`) run in seconds/`<1 s`:
-`node smoke.mjs motion magnetometer pdr arbiter autocal anchorcal headingfield doorways roompin walkable`.
+magnetometer pdr arbiter autocal anchorcal doorways roompin walkable`) run in
+seconds/`<1 s`:
+`node smoke.mjs motion magnetometer pdr arbiter autocal anchorcal doorways roompin walkable`.
 `places` reads the floor JSON room labels but builds no navGraph; `doorways`
 reads one real floor (AS121-02) and `roompin` builds it. The building-loading
 groups share one load. It covers:
@@ -982,8 +1005,8 @@ and the load prints or omits a per-building line accordingly.
 same wall filter and `shapeSegments`, same `makeToLL`, portals from the shipped
 cache with a fresh-extraction fallback (their equality is asserted), manual
 doors win, skybridges are explicit, and the full-campus router is fed the
-shipped `osm-paths.json` network the app walks (verified: a turf-shaped
-FeatureCollection vs bare lines produce identical graphs, since `buildGraph`
+shipped `osm-paths.json` network the app walks (verified: a FeatureCollection
+of line features vs bare lines produce identical graphs, since `buildGraph`
 reads the same coordinates either way). The ground-floor-only routers and
 synthetic campuses are deliberate test constructs, not app paths. UI/3D code is
 not Node-testable and is covered by eyeballing the deployed page.
@@ -1009,10 +1032,18 @@ site should always reflect the working tree. Workflow for every task:
 1. Run the gate: `node smoke.mjs` must be all green.
 2. Deploy **only the files you changed** (see below), then verify.
 
-The site is served from `root@uaa-campus-map.net:/usr/share/nginx/html`.
+The production site is served from
+`root@uaa-campus-map.net:/usr/share/nginx/html`. **Branch deployments go under
+the branch subdirectory** — on `minimal-nav`, upload to
+`/usr/share/nginx/html/minimal-nav/` (not the root). The branch's `app.html`
+and newer tools use relative URLs so they work under that subpath. Example for
+the branch:
+
+    scp app.html root@uaa-campus-map.net:/usr/share/nginx/html/minimal-nav/
+
 A bulk copy looks like this (the local `deploy.sh`, if present, is git-ignored):
 
-    scp -r *.html root@uaa-campus-map.net:/usr/share/nginx/html
+    scp -r *.html root@uaa-campus-map.net:/usr/share/nginx/html/minimal-nav/
     # ...and *.png, *.json, *.mjs
 
 **Do not use a bulk copy for a normal change** - its globs re-upload the whole
@@ -1023,7 +1054,7 @@ every time. After a major change:
 2. Upload **only the files you changed**, naming them explicitly, e.g.:
 
        scp index.html motion.mjs locate.mjs arbiter.mjs \
-         root@uaa-campus-map.net:/usr/share/nginx/html/
+         root@uaa-campus-map.net:/usr/share/nginx/html/minimal-nav/
 
 List the changed paths with `git status --short` first so nothing is missed and
 nothing extra is sent. The large static assets (floor JSONs, PMTiles, MapLibre
@@ -1038,19 +1069,21 @@ uploaded).
 
 ### Deploying building additions (no server-side commands)
 
-Everything generated is produced by `import.html`; the server only receives
-files:
+Everything generated is produced by the import tool; the server only receives
+files. **Use `import-v2.html` for production** (walkable masks + v2 same-floor
+matrices + relative URLs); v1 `import.html` is legacy:
 
 1. Extract new floor JSONs (external DXF extractor) and import them in
-   `import.html` (placement, manual doors, skybridges).
-2. Press **Download changed buildings (.zip)** for the normal deploy. It
-   compares against the deployed config and contains the full
+   `import-v2.html` (placement, manual doors, skybridges, walkability).
+2. Press **Download changed buildings (.zip)** for the normal `import-v2` deploy.
+   It compares against the deployed config and contains the full
    `buildings-config.json`, full `osm-paths.json` (freshly generated when stale),
-   and only the added/changed buildings' `.nvg.gz` bundles. The older individual
-   config/OSM/all-bundle buttons remain for manual recovery.
-3. Extract the ZIP into the server root. Upload new floor JSONs separately when
-   a building's floor data is new (the ZIP intentionally contains only config,
-   OSM paths, and navGraph bundles).
+   changed `.nvg.gz` v2 bundles, **all floor JSONs for affected buildings**, a
+   manifest and `APPLY.txt`. The "Download all navgraph bundles" action is one
+   `oropendula-navgraphs-<stamp>.zip` with a manifest.
+3. Extract the ZIP into the server root (or branch subdir). The v1 `import.html`
+   deploy ZIP still omits floor JSONs (upload those separately) and writes
+   absolute URLs / no sameFloor matrices.
 4. `node smoke.mjs` stays a **local** pre-deploy gate (Node-only checks).
 
 ### Deploying place nicknames
@@ -1086,7 +1119,8 @@ lift geometry (the MapLibre "display buildings in 3D" / "extrude polygons for
 
 - Elevation: `FLOOR_HEIGHT_M = 5.5`, base = `(floorLevelOf(floorId) - 1) * 5.5`; a
   floor's walls extrude `base -> base + 5.3`.
-- Static structure source `campus-3d` (built once, `buildStructure3D`): each
+- Static structure source `campus-3d` (built once **lazily** by
+  `ensureStructure3D()` on the first 3D toggle, not during 2D boot): each
   wall `obstacleLines` segment becomes a thin quad (±0.125 m, pure arithmetic),
   plus one floor plate per floor = the **convex hull** of its wall endpoints
   (NOT the axis-aligned bbox — that overhangs badly on a rotated building,
@@ -1178,8 +1212,8 @@ the map walks with you". Semantics:
   (`applyRotationMode` owns `dragRotate`/`touchZoomRotate` and defers to
   Follow).
 - The camera centre is, **in 3D only**, the estimate **offset
-  `FOLLOW_LOOK_AHEAD_M` (22 m) ahead along the heading**
-  (`turf.destination`), so the walker sits in the lower third facing forward.
+  `FOLLOW_LOOK_AHEAD_M` (22 m) ahead along the heading** (plain trig in
+  `followCameraCenter`), so the walker sits in the lower third facing forward.
   2D (and any mode before a heading exists) centres the estimate exactly.
 - **Activation zooms in**: `enableFollow` runs a one-shot framing `easeTo`
   (to the walker, pitch/bearing per mode, `zoom = max(current, FOLLOW_ZOOM =
@@ -1200,7 +1234,19 @@ the map walks with you". Semantics:
 
 ## Building / room search (app.html)
 
-The search box takes "<building code> <room>", e.g. `BMH 114A`. The building
+`app.html` has **two stacked search bars** — origin A (`#origin-input`) and
+destination B (`#search-input`) — each with a Drop Pin button and Search button.
+Either Search commits both bars: destination search first resolves any typed
+origin; origin search resolves any typed destination. A destination with no
+origin pins the place and shows the destination card ("set a Start Location to
+route") with **no route**. Environment/state changes in minimal-nav:
+destination-only search selects and flies to the destination floor; routing
+with an origin selects the origin floor and `fitBounds`es the whole route; both
+2D endpoint markers remain visible on every floor (`destinationRevealed` is
+legacy); dropped pins use the map-tap floor. Tapping a route step flies there and
+switches floor.
+
+The search boxes take "<building code> <room>", e.g. `BMH 114A`. The building
 code is the floor JSON's `ID` field (BMH, ESH, SMH, RH, CUDY, AASC, SU); the
 registration id (`AS103`) also works, and the longest known code prefix wins so
 `BMH213` and `AS103213` split correctly. Rooms come from the **same
@@ -1214,28 +1260,31 @@ number label**: `loadFloor` builds wall-aligned `doorways` and also extracts the
 `floor.doorways` positions (falling back to `doorPoints`) and picks the nearest
 door whose straight segment from the label stays walkable (no wall between ->
 same open space, so it is the room's door, not an adjacent room's). Falls back
-to the label when no such door exists. `runSearch` routes from the live GPS/PDR estimate when
-"My Location" is running, else the map centre, makes the hit the destination
-marker/pin, and draws the route. **Route entry does not change the floor or zoom
-to the destination**: it fits the view to the whole route and reveals the
-destination pin (see the app notes below). AS112 (WWA) is registered, so it is
+to the label when no such door exists. AS112 (WWA) is registered, so it is
 searchable by either code.
 
 The room lookup (`splitRoomQuery`, `findRoom`, `findRoomExact`, `doorwayFor`)
 lives in **`places.mjs`**, shared with `places.html`, `roompin.mjs` and smoke.
 `app.html` also searches **place nicknames** (`places.json`, edited in
-`places.html`) and the phone's **favorites** (localStorage), with a suggestion
-dropdown. Order: a picked suggestion, a full name ("Subway"), then
-`<code> <room>`, then a partial name. Favorites stay on the phone; the route
-card links to the vote form (`PLACE_VOTE_FORM_URL`, empty = hidden), and
-admins add accepted names to `places.json`. `places.json` is optional: missing means no
+`places.html`) and **favorites** loaded from localStorage. Resolution order:
+a picked suggestion, a full name ("Subway"), `<code> <room>`,
+`searchRoomsAndBuildings` (bare building code/name or code + room prefix), then
+a partial place name. Suggestions merge place hits with room/building hits and
+appear after at least two normalized characters; an empty box shows no favorites
+list. Existing `favorites` entries are still indexed and starred, but the route-card
+Save/remove control is hidden in minimal-nav, and the Request an Addition row is
+a raw `PLACE_VOTE_FORM_URL` link at the bottom of both suggestion dropdowns (no
+`{name}`/`{place}` substitution). `places.json` is optional: missing means no
 nicknames, never a failed boot. Details, server setup and invariants:
 [`docs/places.md`](../docs/places.md).
 
 ## Room Pin ("Locate by room")
 
-`roompin.mjs` turns an **exact room number** into a manual PDR anchor just
-outside the room's door. `resolveRoomPin(building, hit, campusRouter)`:
+On this branch `MINIMAL_NAV = true` hides `#room-pin-btn` and the live PDR
+controls, so the Room Pin UI path is dormant in `app.html`; the module and its
+tests remain active. `roompin.mjs` turns an **exact room number** into a manual
+PDR anchor just outside the room's door.
+`resolveRoomPin(building, hit, campusRouter)`:
 
 1. **Exact, unique room** (`findRoomExact`); a duplicate label across floors is
    refused. No other same-floor room label -> `is the only room on its floor`.
@@ -1278,18 +1327,23 @@ Hard-won notes:
 
 ## Browser demo notes
 
-- Connector dots are **route-only**: the `portals` source is empty at boot and
-  `renderRoute` fills it with one dot per stair/elevator leg of the current
-  route (stairs orange, elevators purple), so unrelated stairwells never
-  clutter the map. 2D shows a dot on either floor the leg joins (`fromFloor`/
-  `toFloor` filter); 3D hides them (the riser carries the vertical leg).
-  Doors are not drawn.
-- Route colour encodes the floor: indoor and skybridge geometry ramps **red
-  (level 1) → green (top level)** by hue interpolation (`routeColorFor`/
-  `floorLevelColor`), so each floor reads distinctly. Outdoor legs run at
-  ground level and take level 1's colour, matching a normal line on that
-  level. Vertical connectors keep their tier colours (purple elevator / orange
-  stairs) so the stair/elevator cue survives.
+- Connector dots and labels are **route-only**: the `portals` source is empty at
+  boot and `renderRoute` fills it with one marker/label per stair/elevator leg
+  of the current route (stairs orange, elevators purple), so unrelated
+  stairwells never clutter the map. 2D shows a dot on either floor the leg joins
+  (`fromFloor`/`toFloor` filter) and `portal-labels` read “Stairs to floor N” /
+  “Elevator to floor N”, flipping with the selected floor; clicking either icon
+  or label in 2D jumps the floor picker to the connector's other end (no-op in
+  3D). 3D hides the dots but keeps directional labels (“stairs, floor x to y”)
+  with a lifted text offset; the riser carries the vertical leg. Doors are not
+  drawn.
+- Route colour encodes the floor with fixed `LEVEL_HUES` (**red 1, orange 2,
+  green 3, blue 4**; basements dark slate, above 4 continues green→blue), not a
+  continuous red→green ramp. Outdoor legs run at ground level and take level
+  1's colour. Vertical connectors keep their tier colours (purple elevator /
+  orange stairs). Dark-green building labels appear at minzoom 15.5 with no
+  halo, and the ESC label is shifted east; 3D route/avatar insertion anchors
+  under the extrusion structure so translucent walls blend over them.
 - **"Find Path"** (tap a start and destination) is a **dev tool** now: the
   button is hidden unless the page is opened with `?dev=1`, or shown from the
   console (`pathBtn.click()`); the mode's code is unchanged.
@@ -1307,9 +1361,10 @@ Hard-won notes:
   grows with the cloud itself. The PDR **particle cloud is a debug overlay**
   (`pdr-particles` circle layer, fed by `ParticleFilter.points()`): one dot per
   particle, larger/darker with weight, so map-matching is visible as the cloud
-  squeezing into corridors. It is off by default and enabled at Advanced
-  Settings → Debug → **Show particle cloud (debug)**. Created lazily in
-  `ensureParticleLayer()` (retried while the style loads). 2D only - flat dots
+  squeezing into corridors. It is off by default; in the full Navigator it is
+  enabled at Advanced Settings → Debug → **Show particle cloud (debug)**, but
+  on this branch that `.live-nav-only` toggle is hidden in minimal-nav. Created
+  lazily in `ensureParticleLayer()` (retried while the style loads). 2D only - flat dots
   sit at ground level and read wrong under a pitched 3D view (the 3D avatar
   remains, with its own spread-sized accuracy disc).
   **Performance**: map source updates are throttled (`PARTICLE_PAINT_MS = 100`)
@@ -1322,8 +1377,10 @@ Hard-won notes:
   (`HEADING_PAINT_MS = 60`) and computed with plain trig (no turf). The compass
   text is only written when it changes. `updateHeadingLine()` is also called
   from `renderEstimate` so the line stays attached to the marker as it moves.
-- The 3D live-avatar geometry (`live3DData`, a polygon build + `turf.circle`)
-  is only rebuilt when `is3D`; in 2D nothing 3D is computed per step.
+- The 3D live-avatar geometry (`live3DData`, a polygon build + local
+  `discRing` accuracy disc, no Turf) is only rebuilt when `is3D`; in 2D
+  nothing 3D is computed per step. The 2D accuracy radius uses the same
+  `discRing` helper.
 - **Frontend performance notes.** Benchmarked frequent tasks (Node): the
   sensor/estimator math is all sub-microsecond - `StepDetector.push` ~0.16 us,
   `HeadingTracker.pushCompass` ~0.12 us, `GpsStepCalibrator.addStep` ~0.7 us,
@@ -1337,8 +1394,8 @@ Hard-won notes:
   converged). Other fixes: throttle map
   `setData` (particles 100 ms, heading-line 60 ms); defer the ~70 ms re-route
   Dijkstra off the frame (`requestIdleCallback`, throttled 3 m / 5 s); the
-  follow loop uses plain trig instead of `turf.destination`; compass/status DOM
-  text is only written when it changes.
+  follow loop uses plain trig (no Turf); compass/status DOM text is only
+  written when it changes.
 - **navGraph builds run in a Worker** (`navgraph-worker.mjs`, one module worker
   created at module load). `buildGraphState` is ~0.1-1.2 s per floor on desktop
   (3-4x mobile) and boot once ran it synchronously for every floor (79 today;
@@ -1360,22 +1417,47 @@ Hard-won notes:
   immediately in 3D (the layer is hidden there) and skips the O(count) rebuild +
   map upload unless `filter.version` changed (bumped in `seed`/`predict`), so a
   GPS-only estimate or a repeated render no longer re-uploads the cloud.
-- **`app.html` — the modern "Navigator" frontend.** A single-page, mobile-first
-  reskin of the demo: same inline-CSS/HTML + `<script type="module">` style and
-  the SAME modules/logic as index.html, with a redesigned presentation layer
-  (glass surfaces, CSS custom properties, light/dark via `prefers-color-scheme`,
-  safe-area insets, top bar with search + floor stepper + status chip, right-edge
-  icon FABs, bottom-left action pills, a draggable bottom sheet for calibration,
-  a branded splash, and subtle haptics). The route result is a top-anchored
-  **expandable route-preview card** (`showRoute` builds leg-by-leg rows via
-  `routePreviewSteps`/`routeStepEl`, using human building names from
-  `sourceName`) instead of the cryptic bottom pill; the calibration panel is the
-  bottom sheet. The "Find Path" dev button was removed. It reuses every element
-  id index.html's script expects (verified by an id cross-check).
+- **`app.html` — minimal-nav Navigator frontend.** On this branch
+  `MINIMAL_NAV = true` makes it a two-point route planner rather than the full
+  live-navigation UI: A/B origin-destination bars, both Search buttons
+  committing both bars, Drop Pins, place/room/building search suggestions,
+  destination-card-without-origin, 2D/3D view, floor stepper, route preview
+  card (top-anchored expandable card with `From <origin> to <destination>` title
+  and tappable legs; the card has a separate chevron toggle and no route-meta
+  row), Share (rooms only), and Route preference. Distance/time live in the
+  status chip/step rows. `createPortalLayer` adds route-only `portals` dots plus
+  2D/3D `portal-labels` (2D labels flip with floor and click through to the
+  other connector floor; 3D directional labels, clicks no-op); building labels
+  use dark green `#1d6b3c` with no halo, minzoom 15.5, ESC shifted east; route
+  colours use fixed `LEVEL_HUES` (red 1, orange 2, green 3, blue 4; basements
+  dark slate). GPS/PDR/Follow/Room Pin/blocked doors/calibration/tour/heading-
+  lock/particle debug controls and the full Advanced Settings sections are
+  retained code but hidden or disabled (`maybeStartTour`/
+  `autoOpenCalibrationModal` return immediately; only Route preference and Show
+  regions debug are visible in Advanced Settings). The heading-field/snapper
+  feature is removed entirely. Saved favorites are read/indexed but Save/remove is
+  hidden; Request an Addition is a raw link in both suggestion dropdowns.
+  Relative URLs let the branch run under `/minimal-nav/`.
+- **Loading status (`app.html`).** The splash mirrors the live status line
+  while booting. Floor loading is time-sliced in ~16 ms budgets
+  (`scheduler.yield()` / MessageChannel fallback) so status can paint without
+  stacking 79 clamped timers; after the final floor the app displays
+  `Preparing map...` and waits two animation frames before the synchronous
+  campus-router build and map setup block the main thread, so the screen shows
+  the prep message rather than freezing on the last floor count. The 3D
+  structure (~96k features / ~31 MB GeoJSON) is built lazily on the first 3D
+  toggle, so boot stays 2D-only. The HTML preloads every statically imported
+  local module and loads no Turf CDN script; small circle/line GeoJSON
+  features are built locally (`discRing` and plain Feature objects).
 - **Cached graph boot (`app.html`).** Each building's `graphUrl` bundle is
   fetched in parallel with the floor JSONs, gunzipped and decoded, then
-  rehydrated with `makeBundleGraph()`. Missing/corrupt/floor-mismatched bundles
-  fall back to the worker or synchronous build. The decoded graph is exact
-  (same nodes, adjacency order, weights and routes); passages/heading fields are
-  built lazily on the active floor level, not at boot.
+  rehydrated with `makeBundleGraph(floor)` — **CSR-native**, no eager adjacency
+  expansion and no heading-field/passage data. Each floor also attaches the v2
+  bundle's optional `sameFloor` macro-node matrix; `buildCampusRouter()`
+  validates descriptors and otherwise computes the matrix from the live
+  navGraph. Missing/corrupt/floor-mismatched bundles fall back to the worker or
+  synchronous build. Codec tests compare sorted neighbour/weight sets because
+  face-sharing edges append after visibility edges in `buildGraphState()`;
+  route parity passes. Reverse CSR rows are built lazily per floor on first path
+  query.
 - Serve with `python3 -m http.server 8765` → http://localhost:8765.

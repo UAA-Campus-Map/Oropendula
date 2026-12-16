@@ -31,7 +31,6 @@
   <link rel="modulepreload" href="./autocal.mjs" />
   <link rel="modulepreload" href="./anchorcal.mjs" />
   <link rel="modulepreload" href="./locate.mjs" />
-  <link rel="modulepreload" href="./headingfield.mjs" />
   <link rel="modulepreload" href="./arbiter.mjs" />
   <link rel="modulepreload" href="./places.mjs" />
   <link rel="modulepreload" href="./roompin.mjs" />
@@ -643,25 +642,6 @@
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
-    }
-
-    /* ---- corridor badge ------------------------------------------------- */
-    #corridor-badge {
-      position: absolute;
-      z-index: 15;
-      left: 50%;
-      bottom: calc(80px + var(--safe-b));
-      transform: translateX(-50%);
-      pointer-events: none;
-      padding: 7px 15px;
-      border-radius: 999px;
-      font-size: 12px;
-      font-weight: 700;
-      letter-spacing: 0.01em;
-      color: #fff;
-      background: var(--accent);
-      box-shadow: var(--shadow-sm);
-      white-space: nowrap;
     }
 
     /* ---- buttons -------------------------------------------------------- */
@@ -1342,8 +1322,6 @@
     </div>
   </header>
 
-  <div id="corridor-badge" role="status" aria-live="polite" hidden data-live-nav>Heading locked to hallway</div>
-
   <div id="route-card" hidden>
     <div class="route-head">
       <span class="route-icon" aria-hidden="true">
@@ -1608,20 +1586,12 @@
               <span id="compass" class="info-value">0°</span>
             </div>
             <div class="cal-row">
-              <span>Snap</span>
-              <span id="heading-snap-val" class="cal-val">&mdash;</span>
-            </div>
-            <div class="cal-row">
               <span>Compass trim</span>
               <span id="heading-trim-val" class="cal-val">0°</span>
             </div>
             <input type="range" id="heading-trim" min="-45" max="45" step="1" value="0"
                    style="width:100%"
                    title="Drag to correct the compass heading (adds this offset to every reading)" />
-            <label class="switch-row">
-              <span>Snap heading to corridors</span>
-              <input type="checkbox" id="heading-snap-toggle" class="switch" checked />
-            </label>
           </div>
           <div class="info-section live-nav-only" hidden>
             <div class="info-label">Walking model</div>
@@ -1639,14 +1609,6 @@
           <div class="info-label live-nav-only" style="margin-top:8px" hidden>Graph</div>
           <div id="graph-stats" class="info-value" style="color:var(--muted);font-size:0.75rem">Not built</div>
           <div class="info-label live-nav-only" style="margin-top:8px" hidden>Debug</div>
-          <label class="switch-row live-nav-only" hidden>
-            <span>Show heading field (debug)</span>
-            <input type="checkbox" id="heading-field-toggle" class="switch" />
-          </label>
-          <div class="info-value live-nav-only" hidden
-               style="color:var(--muted);font-size:0.7rem;margin:-2px 0 4px">
-            green = field active · amber = weak field
-          </div>
           <label class="switch-row live-nav-only" hidden>
             <span>Show particle cloud (debug)</span>
             <input type="checkbox" id="particles-toggle" class="switch" />
@@ -1892,8 +1854,7 @@
     import { createMotion, StepLengthModel, wrapAngle } from './motion.mjs';
     import { GpsStepCalibrator } from './autocal.mjs';
     import { AnchorStepCalibrator } from './anchorcal.mjs';
-    import { ParticleFilter, corridorAxis } from './locate.mjs';
-    import { CompassSnapper } from './headingfield.mjs';
+    import { ParticleFilter } from './locate.mjs';
     import { PositionArbiter } from './arbiter.mjs';
     import { splitRoomQuery, findRoom, findRoomExact, doorwayFor, normName, nameTokens,
              placeTarget, buildPlaceIndex, searchPlaces, resolvePlace } from './places.mjs';
@@ -1937,9 +1898,7 @@
     let destinationRevealed = false;
     let is3D = false;            // starts in 2D; toggled by the view button
     let showRegions = false;     // DEBUG: watershed region overlay (Advanced -> Debug)
-    let showHeadingField = false; // DEBUG: allowed compass directions (Advanced -> Debug)
     let showParticles = false;   // DEBUG: particle dots (production shows the accuracy radius)
-    const headingFieldCache = new Map();   // floorId -> GeoJSON for the debug overlay
     let headingLockEnabled = false;  // DEBUG: camera bearing follows the compass
     let lastHeadingLockPaint = -Infinity;
     // Building labels appear at/above this zoom; collision handling hides any
@@ -2080,8 +2039,6 @@
 
     const compassDisplay = document.getElementById('compass');
     const compassRawDisplay = document.getElementById('compass-raw');
-    const headingSnapVal = document.getElementById('heading-snap-val');
-    const headingSnapToggle = document.getElementById('heading-snap-toggle');
     const statusText = document.getElementById('status-text');
     // Action feedback ("Plan a route first", "Blocked ...") must survive the
     // live-position status line, which renderEstimate rewrites on every fix.
@@ -2094,13 +2051,11 @@
     }
     const graphStats = document.getElementById('graph-stats');
     const regionsToggle = document.getElementById('regions-toggle');
-    const headingFieldToggle = document.getElementById('heading-field-toggle');
     const particlesToggle = document.getElementById('particles-toggle');
     const headingLockToggle = document.getElementById('heading-lock-toggle');
     const calStateIcon = document.getElementById('cal-state-icon');
     const headingTrimEl = document.getElementById('heading-trim');
     const headingTrimValEl = document.getElementById('heading-trim-val');
-    const corridorBadgeEl = document.getElementById('corridor-badge');
     const autocalStatusEl = document.getElementById('autocal-status');
     const autocalGpsEl = document.getElementById('autocal-gps');
     const autocalStretchEl = document.getElementById('autocal-stretch');
@@ -2198,6 +2153,9 @@
         map.easeTo({ pitch: 0, bearing: lockBearing ?? 0, duration: 500 });
       }
       applyRotationMode();
+      // Build the extruded campus only on first entry to 3D: it is ~96k
+      // polygon features / ~31 MB GeoJSON and unused in the default 2D view.
+      if (is3D) ensureStructure3D();
       if (map.getLayer('portal-labels')) map.moveLayer('portal-labels');
       applyFloorFilter(currentFloorId());
       applyLiveMode();
@@ -2259,8 +2217,6 @@
         t: performance.now(), ll,
         buildingId: locator.building.id, floorId: locator.floor.floorId,
       }, segmentWalkable);
-      headingSnapper.reset();
-      setCorridorBadge(false);
       // A manual pin move is a new position context: re-plan immediately
       // instead of waiting for the 3 m / 5 s live-reroute throttle.
       lastReroute = null;
@@ -2338,20 +2294,10 @@
     headingTrimEl.addEventListener('change', () => {
       try { localStorage.setItem('pdr-heading-trim', String(headingTrimDeg)); } catch (e) { /* ignore */ }
     });
-    // Compass snapping toggle (advanced panel).
-    headingSnapToggle.addEventListener('change', () => {
-      headingSnapEnabled = headingSnapToggle.checked;
-      if (!headingSnapEnabled) { headingSnapper.reset(); setCorridorBadge(false); updateSnapReadout(null); }
-    });
     // DEBUG: watershed region overlay (Advanced -> Debug). Visual aid only.
     regionsToggle.addEventListener('change', () => {
       showRegions = regionsToggle.checked;
       updateRegionOverlay();
-    });
-    // DEBUG: allowed compass directions (heading field) as short bearing lines.
-    headingFieldToggle.addEventListener('change', () => {
-      showHeadingField = headingFieldToggle.checked;
-      updateHeadingFieldOverlay();
     });
     // DEBUG: particle cloud. The production position indicator is the accuracy
     // radius; the dots are diagnostic and off by default.
@@ -2867,13 +2813,6 @@
       }
     }
 
-    /** Ease the heading bias back toward the raw compass while unlocked. */
-    function decayHeadingBias() {
-      if (Math.abs(baseHeadingBias) < 1e-6) return;
-      baseHeadingBias = wrapAngle(baseHeadingBias * HEADING_BIAS_DECAY);
-      applyHeadingTrim();
-    }
-
     // --- calibration methods -------------------------------------------------
     // Step length ≈ 0.415 × height (an average walking step; the same figure
     // that lands a 1.75 m walker on the model's 0.72 m default).
@@ -3287,93 +3226,6 @@
       setTimeout(() => openCalModal(), 600);
     }
 
-    // --- corridor-lock pill (#corridor-badge) -------------------------------
-    const CORRIDOR_BADGE_TEXT = 'Heading locked to hallway';
-    let corridorLocked = false;
-    function renderCorridorBadge() {
-      if (!corridorBadgeEl) return;
-      const text = corridorLocked ? CORRIDOR_BADGE_TEXT : null;
-      corridorBadgeEl.hidden = text == null;
-      if (text != null && corridorBadgeEl.textContent !== text) corridorBadgeEl.textContent = text;
-    }
-    function setCorridorBadge(on) {
-      corridorLocked = !!on;
-      renderCorridorBadge();
-    }
-
-
-    // --- compass snapping ---------------------------------------------------
-    /**
-     * The allowed-directions field at the estimate, with a geometric fallback.
-     *
-     * The plan's bearing histogram can still score under the snapper gate at a
-     * skybridge landing or a very short bridge, even when its strongest bearing
-     * is correct. When the plan is weak or absent AND the walkable space is
-     * clearly elongated (`corridorAxis` requires >=9:1), the corridor/bridge
-     * axis is the allowed direction. Open rooms fail the aspect test, so this
-     * cannot snap there.
-     */
-    function headingFieldFor(est) {
-      const field = locator.headingField([est.lon, est.lat]);
-      if (field && field.confidence >= (headingSnapper.minConfidence ?? 0.4)) return field;
-      const ll = [est.lon, est.lat];
-      // The BOUND plan first: the union of same-level plans merges through a
-      // skybridge doorway and hides the bridge's elongation (AS120-02's
-      // landing reads 67 deg on its own plan, null on the union).
-      const planWalk = locator.floor?.navGraph?.isWalkable;
-      let axis = typeof planWalk === 'function' ? corridorAxis(planWalk, ll) : null;
-      if (axis == null) axis = corridorAxis(locator.isWalkable, ll);
-      if (axis == null) return field;
-      return { candidates: [axis], weights: [1], confidence: 1, axis };
-    }
-
-    /**
-     * One step's worth of heading snapping. Only indoors on PDR: the floor's
-     * heading field (corridor axes + junction branches + doorways) provides the
-     * allowed directions; the walker's heading is pulled toward the nearest one
-     * and HELD until an obvious turn releases it.
-     */
-    function applyHeadingSnap(est, headingRad) {
-      // Snapping off (or calibrating) freezes the bias: no correction, no decay.
-      const canDecay = headingSnapEnabled && !calWizard.armed;
-      // Free roam exists for off-plan outdoor PDR. A stray indoor fix can flip
-      // it on while the walker is on a mapped plan (a skybridge landing, a
-      // doorway band) - that must not silently disable the lock. Only disable
-      // snapping when free roam is genuinely OFF the floor plan.
-      const onPlan = !!locator?.isWalkable?.([est?.lon, est?.lat]);
-      const freeRoamOffPlan = !!locator?.filter?.freeRoam && !onPlan;
-      if (!headingSnapEnabled || !locator || !est || est.source !== 'pdr'
-          || freeRoamOffPlan || calWizard.armed || !positionSeeded
-          || !locator.headingField) {
-        headingSnapper.reset();
-        setCorridorBadge(false);
-        updateSnapReadout(null);
-        if (canDecay) decayHeadingBias();
-        return;
-      }
-      const field = headingFieldFor(est);
-      const r = headingSnapper.update(headingRad, field);
-      if (r.locked) {
-        if (r.correctionRad) {
-          baseHeadingBias = wrapAngle(baseHeadingBias + r.correctionRad);
-          applyHeadingTrim();
-        }
-      } else {
-        decayHeadingBias();
-      }
-      setCorridorBadge(r.locked);
-      updateSnapReadout(r);
-    }
-
-    /** Advanced-panel readout: the direction currently snapped to, if any. */
-    function updateSnapReadout(r) {
-      if (!headingSnapVal) return;
-      const txt = (r && r.locked && r.dir != null)
-        ? `${(((r.dir * 180 / Math.PI) + 360) % 360).toFixed(0)}° · ${(r.confidence * 100).toFixed(0)}%`
-        : (r ? 'searching' : '\u2014');
-      if (headingSnapVal.textContent !== txt) headingSnapVal.textContent = txt;
-    }
-
     // --- GPS auto-calibration state, indicator and panel --------------------
     /** The amber/green dot inside the "Calibrate walking model" button. */
     function setCalStateIcon(calibrated) {
@@ -3707,8 +3559,8 @@
       return ['case', ['==', ['get', 'kind'], 'floor'], '#6b7683', wall];
     };
 
-    /** Build the static structure: extruded walls + floor plates, once. */
-    function buildStructure3D() {
+    /** Build the static structure source/layers on first 3D use, once. */
+    function ensureStructure3D() {
       if (map.getSource('campus-3d')) return;
       const features = [];
       const levels = new Set();
@@ -5259,17 +5111,6 @@
     // trim) so the slider never has to know about the relative-frame offset.
     let headingTrimDeg = 0;
     let baseHeadingBias = 0;
-    // While the corridor snapper is not locked, the calibration/correction
-    // bias eases back toward the raw compass so a bad offset can recover.
-    const HEADING_BIAS_DECAY = 0.95;
-    // Compass snapping: the floor's allowed directions (corridor axes, junction
-    // branches, doorways) come from the per-floor heading field built with the
-    // navgraph. The heading snaps to the nearest allowed direction and is held
-    // until a deliberate turn (detected from the heading stream) releases it.
-    // The correction is SESSION-ONLY - it deliberately does NOT touch
-    // localStorage, so a reload returns to the walk-calibrated bias.
-    const headingSnapper = new CompassSnapper();
-    let headingSnapEnabled = true;    // advanced-panel toggle
     // Restore a previously calibrated step length and heading calibration.
     let savedHeadingBias = null;
     let savedHeadingMode = 'absolute';
@@ -5426,20 +5267,6 @@
         .filter((x) => x.f);
       const levelGraphs = sameLevel.map((x) => x.f.navGraph);
       const isWalkable = (ll) => levelGraphs.some((gr) => gr.isWalkable(ll));
-      // Allowed compass directions at a point: the heading fields of every
-      // plan at this level, best-confidence wins (the walker is in one plan).
-      // Cached graphs build their passages on first use, and only when the
-      // point is near that plan - boot never pays the full campus passage cost.
-      const headingField = (ll) => {
-        let best = null;
-        for (const gr of levelGraphs) {
-          if (!gr.inBounds(ll, 20)) continue;
-          const field = gr.headingField ?? gr.ensureHeadingField?.() ?? null;
-          const q = field ? field.query(ll) : null;
-          if (q && (!best || q.confidence > best.confidence)) best = q;
-        }
-        return best;
-      };
       // Each raster stops at its own wall bbox (padded by one clearance);
       // `isWalkable` is false everywhere beyond it. That edge is NOT a wall, it
       // is just the end of the mapped plan. Walls must still block INSIDE a
@@ -5512,7 +5339,6 @@
         exits: pick.floor.exits ?? [],
         skybridgeNeighbors,
         isOutsideBuildings,
-        headingField,
         arbiter: new PositionArbiter({
           filter,
           isWalkable,
@@ -5536,8 +5362,6 @@
       // cannot shrink the fresh cloud below it on the first step; it grows with
       // walked distance from there.
       locator.arbiter.setAccuracyFloor(REBIND_SEED_SPREAD_M * 2);
-      headingSnapper.reset();
-      setCorridorBadge(false);
     }
 
     const FREE_ROAM_DOOR_M = 3;
@@ -5971,12 +5795,6 @@
         map.setLayoutProperty('pdr-particles', 'visibility',
           (!is3D && showParticles) ? 'visible' : 'none');
       }
-      for (const id of ['heading-field-coverage', 'heading-field-debug']) {
-        if (map.getLayer(id)) {
-          map.setLayoutProperty(id, 'visibility',
-            (!is3D && showHeadingField) ? 'visible' : 'none');
-        }
-      }
       for (const id of ['campus-3d-live', 'campus-3d-live-accuracy']) {
         if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', is3D ? 'visible' : 'none');
       }
@@ -6030,11 +5848,7 @@
           locator.arbiter.setHeading(heading);
           const stepLengthM = stepModel.lengthFor(cadenceHz);
           locator.arbiter.step({ stepLengthM, headingRad: heading });
-          // A gyro-observed turn releases the corridor lock BEFORE a disturbed
-          // compass can hide it (steel stairwells, elevators).
-          if (motion.heading.turning) headingSnapper.release();
           const est = autoSwitchSkybridge(locator.arbiter.estimate(t));
-          applyHeadingSnap(est, heading);
           renderEstimate(est);
         },
         onHeading: ({ heading, raw }) => {
@@ -6437,8 +6251,8 @@
     }
     // Per-building navGraph bundles. These replace the expensive on-device
     // visibility-graph build when present; the floor JSONs above are still
-    // needed for map layers, portals, room labels and lazy heading passages.
-    // A missing/corrupt bundle falls back to the old build path per floor.
+    // needed for map layers, portals and room labels. A missing/corrupt bundle
+    // falls back to the old build path per floor.
     const bundlePrefetch = new Map();
     for (const config of buildingsConfig) {
       if (!config.graphUrl) continue;
@@ -6634,7 +6448,7 @@
         console.warn(`navGraph bundle for ${buildingConfig.id} ${floor.floorId} does not match the floor JSON; rebuilding`);
       }
       const navGraph = bundleOk
-        ? makeBundleGraph(bundleFloor, { lines, doorPoints })
+        ? makeBundleGraph(bundleFloor)
         : await buildGraphAsync(wallFeatureCollection, doorPoints);
       // Portals (elevators/stairs) and doors are expensive to extract (doorway
       // clustering + flood fill). buildings-config.json caches them as DXF
@@ -6910,9 +6724,6 @@
       if (lastRoute && destinationMarker && currentEstimate) {
         window.setTimeout(() => rerouteFromEstimate(), 0);
       }
-      // The heading field is per-floor; rebuild/hide the debug overlay with the
-      // displayed floor.
-      updateHeadingFieldOverlay();
     }
 
     /**
@@ -7016,221 +6827,6 @@
           map.setLayoutProperty(f._regionLayerId, 'visibility', show ? 'visible' : 'none');
         }
       }
-    }
-
-    // --- DEBUG: heading field (allowed compass directions) ------------------
-    // Sample the plan's bearing histogram on a 2 m grid and draw each allowed
-    // direction as a short line through the sample. The field's axis comes from
-    // a structural (length/distance) histogram, so a corridor shows a strong
-    // line; confidence is the share of nearby walking directions agreeing with
-    // it. Colour: grey 0.1 (weak) -> amber 0.3 -> green 0.6 (corridor-clear).
-    // A 5 m grid missed most corridors, so the area is sampled every 2 m; a
-    // second pass adds graph nodes in passages narrower than that pitch.
-    const HEADING_FIELD_STEP_M = 2;
-    const HEADING_FIELD_LINE_M = 3;
-    const HEADING_FIELD_NODE_CELL_M = 1.2;
-    const HEADING_FIELD_NARROW_M = 1.25;   // walkable width that the 2 m grid can miss
-    const HEADING_FIELD_MIN_CONF = 0.1;
-    const HEADING_FIELD_MAX_CANDIDATES = 3;
-
-    function buildHeadingFieldData() {
-      const floorId = currentFloorId();
-      if (headingFieldCache.has(floorId)) return headingFieldCache.get(floorId);
-      // The background shows where the snapper's gate is met, so follow the
-      // snapper's own setting rather than duplicating the number here.
-      const applyConf = headingSnapper?.minConfidence ?? 0.4;
-      const plans = [];
-      for (const b of buildings) {
-        for (const f of b.floors) {
-          if (f.floorId !== floorId || !f.navGraph) continue;
-          const g = f.navGraph;
-          const field = g.headingField ?? g.ensureHeadingField?.();
-          if (field) plans.push({ g, field });
-        }
-      }
-      const features = [];
-      const seen = new Set();
-
-      function queryBest(ll) {
-        let best = null;
-        for (const other of plans) {
-          if (!other.g.inBounds(ll, 20)) continue;
-          const q = other.field.query(ll);
-          if (q && (!best || q.confidence > best.confidence)) best = q;
-        }
-        return best;
-      }
-
-      function pushSample(g, x, y, ll, best, halfCellM) {
-        // Background cell: green where the snapper will actually use the plan
-        // (confidence >= its gate), amber where a direction exists but is too
-        // weak to snap.
-        const sw = g.toLL([x - halfCellM, y - halfCellM]);
-        const se = g.toLL([x + halfCellM, y - halfCellM]);
-        const ne = g.toLL([x + halfCellM, y + halfCellM]);
-        const nw = g.toLL([x - halfCellM, y + halfCellM]);
-        features.push({
-          type: 'Feature',
-          properties: {
-            kind: 'cell',
-            applied: best.confidence >= applyConf ? 1 : 0,
-            conf: best.confidence,
-          },
-          geometry: {
-            type: 'Polygon',
-            coordinates: [[sw, se, ne, nw, sw]],
-          },
-        });
-        const mpd = metresPerDegree(ll[1]);
-        const half = HEADING_FIELD_LINE_M / 2;
-        const n = Math.min(HEADING_FIELD_MAX_CANDIDATES, best.candidates.length);
-        for (let k = 0; k < n; k++) {
-          const br = best.candidates[k];
-          features.push({
-            type: 'Feature',
-            properties: { kind: 'line', conf: best.confidence, w: best.weights[k] },
-            geometry: {
-              type: 'LineString',
-              coordinates: [
-                [ll[0] - (Math.sin(br) * half) / mpd.lon,
-                 ll[1] - (Math.cos(br) * half) / mpd.lat],
-                [ll[0] + (Math.sin(br) * half) / mpd.lon,
-                 ll[1] + (Math.cos(br) * half) / mpd.lat],
-              ],
-            },
-          });
-        }
-      }
-
-      for (const { g } of plans) {
-        const r = g.raster;
-        if (!r) continue;
-        const step = Math.max(1, Math.round(HEADING_FIELD_STEP_M / r.cell));
-        const halfCellM = (step * r.cell) / 2;
-        // Coverage hash: the narrow-corridor pass below skips nodes that a
-        // 2 m grid sample already represents (within 1 m).
-        const cover = new Map();
-        const coverKey = (x, y) => `${Math.floor(x / 2)}|${Math.floor(y / 2)}`;
-        const coverAdd = (x, y) => {
-          const k = coverKey(x, y);
-          let list = cover.get(k);
-          if (!list) cover.set(k, list = []);
-          list.push([x, y]);
-        };
-        const coveredNear = (x, y) => {
-          const c = Math.floor(x / 2), rr = Math.floor(y / 2);
-          for (let dr = -1; dr <= 1; dr++) {
-            for (let dc = -1; dc <= 1; dc++) {
-              const list = cover.get(`${c + dc}|${rr + dr}`);
-              if (!list) continue;
-              for (const [px, py] of list) {
-                if ((px - x) ** 2 + (py - y) ** 2 < 1) return true;
-              }
-            }
-          }
-          return false;
-        };
-        for (let j = 0; j < r.H; j += step) {
-          for (let i = 0; i < r.W; i += step) {
-            const x = r.OX + (i + 0.5) * r.cell;
-            const y = r.OY + (j + 0.5) * r.cell;
-            const ll = g.toLL([x, y]);
-            if (!g.isWalkable(ll)) continue;
-            coverAdd(x, y);
-            const key = `${ll[0].toFixed(5)}|${ll[1].toFixed(5)}`;
-            if (seen.has(key)) continue;
-            seen.add(key);
-            const best = queryBest(ll);
-            if (!best || best.confidence < HEADING_FIELD_MIN_CONF) continue;
-            pushSample(g, x, y, ll, best, halfCellM);
-          }
-        }
-        // Narrow corridors can be thinner than the 2 m sample pitch: after the
-        // clearance raster removes ~0.45 m on each side, a 1.6 m hallway is a
-        // 0.7 m walkable strip, and the 2 m grid can miss it entirely. Graph
-        // nodes are guaranteed to sit in free space, so add the ones in narrow
-        // passages that the grid did not already cover.
-        for (const [x, y] of g.nodes ?? []) {
-          if (coveredNear(x, y)) continue;
-          const ll = g.toLL([x, y]);
-          if (!g.isWalkable(ll)) continue;
-          const reach = (dx, dy) => {
-            let d = 0;
-            while (d < 1.5) {
-              d += r.cell;
-              if (!g.isWalkable(g.toLL([x + dx * d, y + dy * d]))) break;
-            }
-            return Math.max(0, d - r.cell);
-          };
-          const across = Math.min(
-            reach(-1, 0) + reach(1, 0),
-            reach(0, -1) + reach(0, 1));
-          if (across >= HEADING_FIELD_NARROW_M) continue;
-          coverAdd(x, y);
-          const key = `${ll[0].toFixed(5)}|${ll[1].toFixed(5)}`;
-          if (seen.has(key)) continue;
-          seen.add(key);
-          const best = queryBest(ll);
-          if (!best || best.confidence < HEADING_FIELD_MIN_CONF) continue;
-          pushSample(g, x, y, ll, best, HEADING_FIELD_NODE_CELL_M / 2);
-        }
-      }
-      const data = { type: 'FeatureCollection', features };
-      headingFieldCache.set(floorId, data);
-      return data;
-    }
-
-    function updateHeadingFieldOverlay() {
-      if (!showHeadingField || is3D) {
-        for (const id of ['heading-field-coverage', 'heading-field-debug']) {
-          if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', 'none');
-        }
-        return;
-      }
-      if (!buildings.length) return;
-      try {
-        const data = buildHeadingFieldData();
-        const before = map.getLayer('navigation-route') ? 'navigation-route'
-          : map.getLayer('location-radius') ? 'location-radius'
-          : map.getLayer('pdr-particles') ? 'pdr-particles' : undefined;
-        if (!map.getSource('heading-field-debug')) {
-          map.addSource('heading-field-debug', { type: 'geojson', data });
-        } else {
-          map.getSource('heading-field-debug').setData(data);
-        }
-        if (!map.getLayer('heading-field-coverage')) {
-          map.addLayer({
-            id: 'heading-field-coverage',
-            type: 'fill',
-            source: 'heading-field-debug',
-            filter: ['==', ['geometry-type'], 'Polygon'],
-            paint: {
-              'fill-color': ['case',
-                ['==', ['get', 'applied'], 1], '#22c55e', '#f59e0b'],
-              'fill-opacity': ['case',
-                ['==', ['get', 'applied'], 1], 0.16, 0.07],
-            },
-          }, before);
-        }
-        if (!map.getLayer('heading-field-debug')) {
-          map.addLayer({
-            id: 'heading-field-debug',
-            type: 'line',
-            source: 'heading-field-debug',
-            filter: ['==', ['geometry-type'], 'LineString'],
-            layout: { 'line-join': 'round', 'line-cap': 'round' },
-            paint: {
-              'line-width': 2.5,
-              'line-opacity': 0.85,
-              'line-color': ['interpolate', ['linear'], ['get', 'conf'],
-                0.1, '#94a3b8', 0.3, '#f59e0b', 0.6, '#22c55e'],
-            },
-          }, before);
-        }
-        for (const id of ['heading-field-coverage', 'heading-field-debug']) {
-          map.setLayoutProperty(id, 'visibility', 'visible');
-        }
-      } catch (e) { /* style not ready; the toggle/floor change retries */ }
     }
 
     function ensureFloorLayers(f) {
@@ -7419,6 +7015,22 @@
       updateRegionOverlay();   // DEBUG: keep the region overlay on the displayed floor
     }
 
+    // Time-slice the boot floor loop: yield only when the current slice has
+    // used ~16 ms, instead of stacking one setTimeout per floor (79 nested
+    // timers hit browser clamping and delayed boot). scheduler.yield avoids
+    // timer clamping where supported; MessageChannel is the task fallback.
+    const BOOT_SLICE_MS = 16;
+    function yieldToMain() {
+      if (typeof globalThis.scheduler?.yield === 'function') {
+        return globalThis.scheduler.yield();
+      }
+      return new Promise((resolve) => {
+        const channel = new MessageChannel();
+        channel.port1.onmessage = () => { channel.port1.close(); resolve(); };
+        channel.port2.postMessage(null);
+      });
+    }
+
     // Map load
     map.on('style.load', async () => {
       statusText.textContent = 'Loading buildings...';
@@ -7426,14 +7038,15 @@
       try {
         // Floor JSONs and OSM shapes were already kicked off at module load
         // (see floorPrefetch / bootOsmPromise) - overlapping map setup. The
-        // CPU work below runs sequentially, yielding between floors so the
-        // status line can paint.
+        // CPU work below runs sequentially in ~16 ms slices so the status line
+        // stays responsive without one timer yield per floor.
         const prefetched = floorPrefetch;
         const totalFloors = buildingsConfig.reduce((n, c) => n + c.floors.length, 0);
         const osmPromise = bootOsmPromise;
 
         let built = 0;
         let cachedFloors = 0, fallbackFloors = 0;
+        let lastYieldAt = -Infinity;
         for (const config of buildingsConfig) {
           try {
             const building = { id: config.id, groundFloor: config.groundFloor, floors: [],
@@ -7465,8 +7078,12 @@
               const data = result.data;
               statusText.textContent =
                 `Loading ${config.id} ${floor.floorId} (${++built}/${totalFloors})...`;
-              // Let the browser paint the status before any fallback CPU work.
-              await new Promise((r) => setTimeout(r));
+              // Time-sliced yield: lets the browser paint / handle input
+              // without one clamped timer per floor.
+              if (performance.now() - lastYieldAt >= BOOT_SLICE_MS) {
+                await yieldToMain();
+                lastYieldAt = performance.now();
+              }
               const cachedFloor = bundleFloors?.get(floor.floorId) ?? null;
               if (cachedFloor) bundleFloors.delete(floor.floorId);
               const loaded = await loadFloor(config, floor, data, cachedFloor);
@@ -7503,8 +7120,8 @@
         placeIndex = buildPlaceIndex(places, favorites);
         createPortalLayer();
         populateFloorPicker(buildings);
-        buildStructure3D();                  // extruded walls + floor plates
-        // Labels added before the 3D layers would sit underneath them.
+        // The 3D structure (~96k features) is built lazily on the first 3D
+        // toggle; boot stays 2D-only unless the user asks for 3D.
         if (map.getLayer('portal-labels')) map.moveLayer('portal-labels');
         try { buildBuildingLabels(); }       // name/code labels (minzoom 18.5)
         catch (err) { console.warn('building labels failed:', err); }

@@ -6,9 +6,13 @@ Learns the walker's **base step length** from ordinary walking whenever GPS is
 good — no dedicated calibration walk. Exports `GpsStepCalibrator`,
 `calibrationConfidence`, `normCdf`, `erf`, and `Z90`.
 
-Inputs are **raw GPS fixes** (`addFix`) and **raw step events** (`addStep`); the
-output is a certified estimate in `stats()` (`baseM`, `ci90RelPct`,
-`confidencePct`, `calibrated`, plus a live view).
+Inputs are **raw GPS fixes** (`addFix`, shape `{t, lon, lat, accuracyM,
+speedMps?, courseDeg?}`) and **raw step events** (`addStep({t})`); the output is
+a certified estimate in `stats()` (`status`, `baseM`, `sigmaM`, `ci90RelPct`,
+`confidencePct`, `calibrated`, `missing`, `deficit`, `samples.*`, `live.*`).
+Key thresholds include `segEdgeGapS = 2.0`, `speedLoMps = 0.45`,
+`speedHiMps = 2.4`, `minSpeedCoverage = 0.7`, `segTargetS`, `maxSegments` and
+`historyS`.
 
 ## Why it's built this way
 
@@ -35,17 +39,25 @@ steps only — never the arbiter/PDR estimate or the model it is calibrating.
 
 ## What makes a usable stretch ("segment")
 
-5–60 s, ≥10 steps, ≥6 m, good fixes throughout (accuracy ≤15 m), **straight**
-(net course change ≤40° *and* circular concentration R ≥ 0.75 — the endpoint
-check alone is blind to curves wrapping past 180°), and **pause-free** (≤1.5 s
-internal step gaps). Turns are allowed **when the walker pauses**: a step gap
->1.5 s closes the leg explicitly, so a back-and-forth walk through a constrained
-indoor space calibrates leg by leg instead of being poisoned by its U-turn.
+5–60 s, ≥10 steps, ≥6 m, good fixes throughout (accuracy ≤15 m; fixes worse
+than `minFixAccuracyM = 15 m` are rejected outright), **straight** (net course
+change ≤40° *and* circular concentration R ≥ 0.75 — the endpoint check alone is
+blind to curves wrapping past 180°), **pause-free** (≤1.5 s internal step gaps),
+and fixes within `segEdgeGapS = 2.0 s` of the first/last step. Cadence must be
+0.5–3.5 Hz. At least 70 % of fixes must report speed in `[0.45, 2.4] m/s`;
+Doppler is usable only with ≥3 speed pairs spanning ≥80 % of the step-time
+window, otherwise position fallback must also show a speed in `[0.45, 2.4]`.
+The resulting step length must fall within `[0.3, 1.5] m`. Turns are allowed
+**when the walker pauses**: a step gap >1.5 s closes the leg explicitly, so a
+back-and-forth walk through a constrained indoor space calibrates leg by leg
+instead of being poisoned by its U-turn.
 
-**Accuracy is dynamic, not a hard cutoff.** Beyond 10 m ("fine"), speed and
-position uncertainties scale with the reported accuracy, so coarse-GPS samples
-are simply wider and the 90 % / ±6 % gate demands proportionally more walking
-before it opens.
+**Accuracy is dynamic with a hard outer cutoff.** Fixes above 15 m are
+rejected. Between 10 and 15 m ("fine" threshold 10 m), Doppler **speed** sigma
+scales with `max(1, accuracy / 10)`; **position** sigma is proportional to
+reported fix accuracy (`posSigmaFactor * hypot(a, b)`) at all accuracies. So
+coarse-GPS samples are wider and the 90 % / ±6 % gate demands proportionally
+more walking before it opens.
 
 **Combining.** Samples combine inverse-variance weighted with a 1.5 %
 irreducible systematic floor (a GPS speed scale bias does not average away). A

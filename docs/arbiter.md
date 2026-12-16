@@ -2,27 +2,38 @@
 
 ## What it does
 
-Runs **GPS and PDR at the same time** and reports whichever is more certain, so
-the app transitions in and out of buildings on its own — no mode switch.
+Runs **GPS and PDR at the same time** and chooses a source by policy, so the
+app transitions in and out of buildings on its own — no mode switch.
 Export: `PositionArbiter`.
 
-Public API: `gps(fix)`, `step({ stepLengthM, headingRad })`,
+Public API: `gps(fix)`, `step({ stepLengthM, headingRad, headingSigmaRad? })`,
 `setHeading(rad)`, `anchor([lon,lat], opts)`, `clearGps()`, `estimate(t)`,
-`pdrAccuracy()`, `insideBuilding(fix)`, `isPlausible(fix)`.
+`pdrAccuracy()`, `insideBuilding(fix)`, `isPlausible(fix)`, `setAccuracyFloor(m)`,
+`gpsCandidate(t)`, `courseWitness(t, { maxAgeS })`. `gps(fix)` reads
+`lon`/`lat`/`accuracyM` plus optional `courseDeg`, `speedMps` and `t`, storing
+the GPS course for outdoor heading witness.
 
 `estimate(t)` returns
-`{ lon, lat, source, accuracyM, heading, spreadM, gpsAccuracyM }`.
+`{ lon, lat, source, accuracyM, heading, spreadM, gpsAccuracyM }`, where
+`source` is `'gps'` or `'pdr'` in practice (`anchor()` sets `'pdr'`).
 
 ## Why it's built this way
 
-**Both sources, always.** Switching modes is fragile (mode flaps, stale
-transitions). Instead, each source reports an **uncertainty** — GPS its
-`coords.accuracy`, PDR an error that grows with distance walked —
-`max(accuracyFloorM, pdrBaseAccM + pdrDriftPerM · metresSinceCorrection)`, with
-the floor raised after a manual anchor/seed — and the smaller one wins.
+**Both sources, always, PDR-first.** Switching modes is fragile (mode flaps,
+stale transitions). Once PDR exists it is the default source. An
+indoor/implausible GPS fix hands over to `pdr` immediately. Outdoors, GPS
+overrides free-roaming PDR only when its fix accuracy is `<=
+gpsOverrideAccuracyM` (default 3 m), or when PDR has not been initialized.
+PDR still reports an uncertainty —
+`max(accuracyFloorM, pdrBaseAccM + pdrDriftPerM · metresSinceCorrection)`,
+with the floor raised after a manual anchor/seed — but that value is used for
+the particle filter's accuracy cap, GPS re-seed decisions and displayed
+accuracy, not as a generic "smaller accuracy wins" comparison against GPS.
 
-**Automatic anchoring.** A good fix re-seeds the particle cloud, i.e. GPS acts as
-a free anchor and the two sources correct each other. Outdoors the cloud is put
+**Automatic anchoring.** GPS re-seeds the particle cloud outdoors under
+specific conditions: the filter is uninitialized, the first outdoor fix is
+`<= gpsSeedAccuracyM` (20 m; only once per session, `_seededOutdoors`), or any
+outdoor fix is more accurate than `pdrAccuracy()`. Outdoors the cloud is put
 into free roam (`setFreeRoam`) so it is not tied to a floor plan the walker has
 left; indoors an indoor/implausible fix must **not** re-seed the cloud, so a
 hand-over to PDR happens immediately. The app also enables free roam when the
@@ -30,8 +41,9 @@ committed estimate is within **3 m of an exterior door** or already outside
 every plan, so PDR can cross the doorway/bbox clearance band without waiting
 for GPS.
 
-**Hysteresis.** A winner only commits a source change after it stays ahead for
-`hysteresisS`, so the marker does not flap at a doorway.
+**Hysteresis.** Non-immediate source changes commit only after the challenger
+stays ahead for `hysteresisS`, so the marker does not flap at a doorway. It
+does not delay the immediate indoor/implausible hand-over to PDR.
 
 **Validity gate.** A fix near/at a building must land in the walkable area, not
 in a wall (`isPlausible`); fixes worse than `gpsMaxAccuracyM` (or with no

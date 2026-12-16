@@ -9,7 +9,7 @@ Three parts:
 | Part | File | Who writes it |
 |------|------|---------------|
 | Default nicknames | `src/places.json` | admins, through `src/places.html` |
-| Favorites | the phone's `localStorage` (`places-favorites`) | each student, from the route card |
+| Favorites | the phone's `localStorage` (`places-favorites`) | retained code only in minimal-nav — the Save/remove UI is hidden |
 | Votes | an external form (`PLACE_VOTE_FORM_URL` in `app.html`) | students, signed in with their UAA account |
 
 Students vote for a nickname through a form the team runs outside this app
@@ -17,7 +17,9 @@ Students vote for a nickname through a form the team runs outside this app
 UAA people). Admins read the responses and add the names they accept in
 `places.html`, then download and upload `places.json`. Nothing reaches
 everyone's search without that review, and the site has **no backend and no
-`/api/` endpoint**.
+`/api/` endpoint**. On the `minimal-nav` branch the “Request an Addition” row
+links to the raw `forms.gle` URL from the search/origin suggestion dropdowns
+and does not prefill fields.
 
 `places.mjs` exports (no DOM, shared by `app.html`, `places.html` and
 `smoke.mjs`):
@@ -33,8 +35,8 @@ everyone's search without that review, and the site has **no backend and no
 - `nameTokens`, `normName` — name normalisation (case, accents, punctuation and
   `and/the/of/a/an` ignored: "AI & Robotics Lab" = "ai robotics lab").
 - `placeTarget(place)` / `parseTarget(target)` — the canonical location key,
-  `"SU Subway"` or `"ll:-149.823123,61.190000@01"`. The vote form receives it
-  as `{place}`.
+  `"SU Subway"` or `"ll:-149.823123,61.190000@01"`. The legacy pre-filled vote
+  flow substituted it as `{place}`; minimal-nav's raw form link does not.
 - `buildPlaceIndex(places, favorites)`, `searchPlaces(index, q, limit)` — ranked
   matching (below).
 - `resolvePlace(buildings, place)` → `{ll, labelLL, floorId, text?, building}` or
@@ -81,32 +83,43 @@ in front of every student. The admin reads the votes and decides.
 1. A suggestion picked from the dropdown (tap, or arrow keys + Enter).
 2. A place name typed **in full** (score 0) — "Subway", "ai club".
 3. `<building code> <room>`, unchanged — "SU 101", "BMH114A".
-4. The best partial name match — "robotics", "sandw".
-5. Otherwise the old error messages.
+4. `searchRoomsAndBuildings` autocomplete/resolution for a bare building code,
+   building name, or code plus room-number prefix (e.g. "SU", "SU 21",
+   "ESH 100").
+5. The best partial place-name match — "robotics", "sandw".
+6. Otherwise the old error messages.
 
-Room numbers come before partial names so "ESH 114" never turns into a
-nickname that happens to contain "esh".
+Room numbers and building/room autocomplete come before partial names so
+"ESH 114" never turns into a nickname that happens to contain "esh".
+Suggestions merge place hits with room/building hits and appear only after at
+least two normalized characters (`SUGGEST_MIN_CHARS = 2`). The origin bar uses
+the same resolution/suggestion logic (including its own dropdown).
 
 Ranking inside `searchPlaces`: 0 same name, 1 name starts with the query,
 2 every query word starts a word of the name ("club ai" → "AI Club"), 3 the
 query appears inside the name. Favorites win ties, then shorter names; one
 result per (place, name).
 
-## Favorites (`app.html`)
+## Favorites and voting (`app.html`)
 
-- The route card shows **☆ Save** for search destinations only (not the
-  calibration walk or the dev tap-to-route); `searchDest` tracks that.
-- Save asks "What do you call it?", pre-filled with the searched name, and
-  stores `{name, building, room}` or `{name, ll, floor}`. One favorite per place
-  per phone; tapping **★ Saved as …** removes it.
-- Nothing is sent when saving or removing a favorite.
-- When `PLACE_VOTE_FORM_URL` is set, the row also shows **Vote to add**, which
-  opens the form in a new tab. `{name}` (the saved name, else the searched
-  one) and `{place}` (the `placeTarget` key) in the URL are replaced,
-  URL-encoded, so a Google Forms pre-filled link fills both answers:
-  `https://docs.google.com/forms/d/e/<id>/viewform?usp=pp_url&entry.111={name}&entry.222={place}`.
-  Empty hides the link.
-- An empty search box lists the favorites in the dropdown.
+On the `minimal-nav` branch the Save/vote UI is hidden, but the data and code
+paths remain:
+
+- Existing `places-favorites` entries are still loaded from `localStorage`,
+  indexed by `buildPlaceIndex(places, favorites)`, and can appear starred in
+  suggestions.
+- The **☆ Save** / **★ Saved as …** route-card control is hidden
+  (`favBtn.hidden = true`), so there is no current UI to add or remove
+  favorites; `onFavButton` / `saveFavorite` remain in the retained code.
+- The route-card **Vote to add** link is hidden. Instead, the **Request an
+  Addition** row appears at the bottom of both search and origin suggestion
+  lists when `PLACE_VOTE_FORM_URL` is set; it opens the raw `forms.gle` URL in
+  a new tab without `{name}`/`{place}` substitution.
+- The legacy pre-filled Google Forms substitution
+  (`?usp=pp_url&entry.111={name}&entry.222={place}`) and empty-box favorites
+  list belong to the retained full-Navigator implementation, not minimal-nav.
+- Nothing is sent to the app's server when saving or removing a favorite; the
+  site only stores them in localStorage.
 
 ## Admin page exposure
 

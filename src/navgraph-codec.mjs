@@ -8,7 +8,7 @@
  *   - each undirected edge is stored once (CSR, j > i)
  *   - edge weights are omitted and recomputed from node positions
  *   - the blocked raster is run-length encoded
- *   - passages / heading fields are omitted
+ *   - heading fields are omitted (not built)
  *
  * File layout (after optional gzip):
  *
@@ -398,9 +398,9 @@ function readHeader(bytes) {
  *
  * @param {object} meta
  * @param {Uint8Array} block
- * @returns {object} state-shaped object with compact adjacency plus `nodes`,
- *          `blocked`, and minimal stats. Pass through `expandAdjacency()` before
- *          `graphFromState()`.
+ * @returns {object} state-shaped object with compact upper-triangle CSR
+ *          adjacency plus `nodes`, `blocked`, and minimal stats. Pass directly
+ *          to `graphFromState()` (or `floorGraphState()`).
  */
 export function decodeFloor(meta, block) {
   assertLittleEndian();
@@ -540,35 +540,11 @@ export function decodeBundle(bytes) {
 }
 
 /**
- * Expand compact undirected adjacency into the array representation expected by
- * `graphFromState()`. The fill order matches `buildGraphState()` exactly.
- *
- * @param {object} floor result of `decodeFloor()`
- * @returns {Array<Array<[number, number]>>}
+ * Turn one decoded floor into the CSR-native state object accepted by
+ * `graphFromState()`. No adjacency arrays are expanded here: the graph keeps
+ * the compact upper-triangle CSR and builds reverse rows lazily on first query.
  */
-export function expandAdjacency(floor) {
-  const { nodes, adjOffsets, adjNeighbors } = floor;
-  const n = nodes.length;
-  const adj = Array.from({ length: n }, () => []);
-  for (let i = 0; i < n; i++) {
-    const xi = nodes[i][0], yi = nodes[i][1];
-    for (let k = adjOffsets[i]; k < adjOffsets[i + 1]; k++) {
-      const j = adjNeighbors[k];
-      const dx = nodes[j][0] - xi;
-      const dy = nodes[j][1] - yi;
-      const distance = Math.sqrt(dx * dx + dy * dy);
-      adj[i].push([j, distance]);
-      adj[j].push([i, distance]);
-    }
-  }
-  return adj;
-}
-
-/**
- * Turn one decoded floor into the state object accepted by `graphFromState()`.
- * The decoded floor keeps its compact adjacency for a future CSR-native path.
- */
-export function floorGraphState(floor, adj = expandAdjacency(floor)) {
+export function floorGraphState(floor) {
   return {
     origin: floor.origin,
     scale: floor.scale,
@@ -577,9 +553,9 @@ export function floorGraphState(floor, adj = expandAdjacency(floor)) {
     W: floor.W,
     H: floor.H,
     nodes: floor.nodes,
-    adj,
+    adjOffsets: floor.adjOffsets,
+    adjNeighbors: floor.adjNeighbors,
     blocked: floor.blocked,
     stats: floor.stats,
-    passages: null,
   };
 }

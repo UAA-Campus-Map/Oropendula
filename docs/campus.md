@@ -16,7 +16,11 @@ each other and to the outdoors, and how to plan a trip across all of it.
     call.
   - `buildingAt(ll, floorId?)` → `{ building, floor }` or `null`.
 - Portal extraction and caching: `extractPortals`, `cachePortals`,
-  `portalsFromCache`.
+  `portalsFromCache`; wall/door layer predicates `isWallLayer`, `isDoorLayer`.
+- Same-floor macro matrices: `campusAttachPortal`, `macroNodeDescriptor`,
+  `campusMacroNodes(buildings, ignorePortals?)`,
+  `computeSameFloorMatrices(buildings)` — used to precompute the v2 bundle
+  matrices and to validate/fallback in `buildCampusRouter()`.
 - The outdoor network: `buildOutdoorGraph`, `buildObstacleIndex`, `shapeSegments`.
 
 ## Why it's built this way
@@ -27,7 +31,10 @@ nodes are exterior doors, skybridge portals and elevator/stair connector stops;
 its edges are:
 
 - same-building, same-floor edges: indoor path lengths between any two macro
-  nodes on that floor (on every floor),
+  nodes on that floor (on every floor). A v2 floor bundle can ship this matrix
+  as `floor.sameFloor` (hundredths of a second, descriptor list); the router
+  validates descriptors and otherwise computes it with one
+  `campusAttachPortal` + `dijkstraFromAttach` per macro node,
 - cross-building edges: outdoor path lengths,
 - vertical edges: elevator/stair stops linking floors,
 - skybridge edges: explicit floor-to-floor bridges (the two ends may be on
@@ -43,7 +50,11 @@ tagged layers whose names vary in case between buildings, so matching is
 case-insensitive. Door *segments* are clustered into **doorways**. A doorway is
 an *exit* when a coarse flood fill of the surrounding free space — with every
 drawn door sealed so the fill cannot slip indoors — reaches the outdoors through
-it. Skybridges are explicit (`floor.skybridges`).
+it. Skybridges are explicit (`floor.skybridges`). Wall layers are `wall`,
+`walls`, `window`, `windows`, `glass`, plus branch-added `counters` and
+`new-walls` (`isWallLayer`); the flood envelope (`FLOOD_NAMES`) also includes
+`panels`, `partition`, `partitions`. `navgraph-source.mjs` and `doorways.mjs`
+inherit these predicates.
 
 **The outdoor graph is real paths, not straight lines.** When OSM shapes are
 supplied, outdoor legs walk an actual path network (`osm.mjs`). Edges that would
@@ -111,9 +122,11 @@ same-floor trips short-circuit to a single indoor leg.
 - A `skybridge` route segment carries both `fromFloor` and `toFloor`; the app
   draws it on both 2D floors and shows the floor change in the route step.
 - Outdoor edges never cross a wall — enforced against `buildObstacleIndex`.
-- `stats` reports buildings, macro-node count, exits, macro/skybridge/outdoor
-  edge counts and build time; the app shows buildings, total floor nodes, exits,
-  outdoor path nodes and build time in the calibration panel's debug line.
+- `stats` reports `{ buildings, nodes, exits, macroEdges, skybridgeEdges,
+  outdoor, buildMs }`, where `outdoor` has `{ nodes, edges, networkEdges,
+  sameBuildingEdges }` (there is no top-level outdoor-edge field). It is
+  available as `window.campusRouter.stats`; `app.html` no longer updates the
+  old `#graph-stats` calibration-panel debug line on this branch.
 
 ## See also
 

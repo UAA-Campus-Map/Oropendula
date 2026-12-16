@@ -16,9 +16,7 @@ self.onmessage = (e) => {
   const { id, walls, doors } = e.data;
   try {
     const state = buildGraphState(walls, doors);
-    const transfer = [state.blocked.buffer];
-    if (state.passages && state.passages.buffer) transfer.push(state.passages.buffer);
-    self.postMessage({ id, state }, transfer);
+    self.postMessage({ id, state }, [state.blocked.buffer]);
   } catch (err) {
     self.postMessage({ id, error: String((err && err.message) || err) });
   }

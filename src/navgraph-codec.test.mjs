@@ -9,7 +9,7 @@ import { readFileSync } from 'node:fs';
 import { buildGraphState, graphFromState } from './navgraph.mjs';
 import {
   encodeFloorBlock, encodeBundle, encodeBundleFromBlocks,
-  decodeBundle, decodeFloor, expandAdjacency, floorGraphState,
+  decodeBundle, decodeFloor, floorGraphState,
 } from './navgraph-codec.mjs';
 import { gzipBytes, gunzipBytes } from './navgraph-codec-io.mjs';
 import { navGraphInputs } from './navgraph-source.mjs';
@@ -34,11 +34,10 @@ function syntheticState() {
     adj,
     blocked: Uint8Array.from([0, 0, 1, 1, 0, 1, 0, 0, 1, 0, 0, 0]),
     stats: { nodes: 3, edges: 2, cells: 12 },
-    passages: null,
   };
 }
 
-function realFloor(buildingId, floorId, opts = { passages: false }) {
+function realFloor(buildingId, floorId, opts = {}) {
   const building = CONFIG.find((b) => b.id === buildingId);
   assert.ok(building, `missing building ${buildingId}`);
   const floor = building.floors.find((f) => f.floorId === floorId);
@@ -56,17 +55,30 @@ function compareState(source, decoded) {
   }
   assert.deepEqual(decoded.blocked, source.blocked, 'blocked raster');
 
-  const adj = expandAdjacency(decoded);
-  assert.equal(adj.length, source.adj.length);
-  for (let i = 0; i < source.adj.length; i++) {
-    assert.equal(adj[i].length, source.adj[i].length, `degree ${i}`);
-    for (let k = 0; k < source.adj[i].length; k++) {
-      const a = source.adj[i][k], b = adj[i][k];
-      assert.equal(b[0], a[0], `neighbour ${i}/${k}`);
-      assert.equal(b[1], a[1], `weight ${i}/${k}`);
+  // Decoded adjacency is canonical upper-triangle CSR. Compare undirected
+  // neighbour sets/weights per node, independent of insertion order (the
+  // face-sharing pass appends edges after visibility edges in buildGraphState).
+  const rows = Array.from({ length: source.adj.length }, () => []);
+  const { nodes, adjOffsets, adjNeighbors } = decoded;
+  for (let i = 0; i < nodes.length; i++) {
+    for (let k = adjOffsets[i]; k < adjOffsets[i + 1]; k++) {
+      const j = adjNeighbors[k];
+      const dx = nodes[j][0] - nodes[i][0], dy = nodes[j][1] - nodes[i][1];
+      const d = Math.sqrt(dx * dx + dy * dy);
+      rows[i].push([j, d]);
+      rows[j].push([i, d]);
     }
   }
-  return adj;
+  for (let i = 0; i < source.adj.length; i++) {
+    const expected = source.adj[i].slice().sort((a, b) => a[0] - b[0]);
+    const actual = rows[i].sort((a, b) => a[0] - b[0]);
+    assert.equal(actual.length, expected.length, `degree ${i}`);
+    for (let k = 0; k < actual.length; k++) {
+      assert.equal(actual[k][0], expected[k][0], `neighbour ${i}/${k}`);
+      assert.ok(Math.abs(actual[k][1] - expected[k][1]) < 1e-12, `weight ${i}/${k}`);
+    }
+  }
+  return rows;
 }
 
 function llOf(state, node) {
@@ -77,8 +89,8 @@ function llOf(state, node) {
 }
 
 function compareRoutes(source, decoded, points) {
-  const a = graphFromState({ ...source, passages: null });
-  const b = graphFromState({ ...decoded, passages: null });
+  const a = graphFromState(source);
+  const b = graphFromState(decoded);
   let checked = 0;
   for (const [start, end] of points) {
     const pa = a.findPath(start, end);
@@ -98,36 +110,19 @@ test('synthetic floor block round-trip', () => {
   compareState(state, decoded);
 });
 
-test('buildGraphState passages option leaves graph data unchanged', () => {
-  const withPassages = realFloor('AS102', '01', { passages: true }).state;
-  const withoutPassages = realFloor('AS102', '01', { passages: false }).state;
-  assert.ok(withPassages.passages?.length > 0);
-  assert.equal(withoutPassages.passages, null);
-  assert.deepEqual(withoutPassages.nodes, withPassages.nodes);
-  assert.deepEqual(withoutPassages.blocked, withPassages.blocked);
-  assert.deepEqual(withoutPassages.adj, withPassages.adj);
-});
-
-test('bundle runtime defers passages and matches source graph', () => {
-  const cached = realFloor('AS102', '01', { passages: false });
-  const source = realFloor('AS102', '01', { passages: true });
+test('buildGraphState returns no heading-field state and CSR graph parity', () => {
+  const cached = realFloor('AS102', '01');
+  assert.equal('passages' in cached.state, false);
   const bytes = encodeBundle({ buildingId: 'AS102', floors: [{ floorId: '01', state: cached.state }] });
   const decoded = decodeBundle(bytes).floors[0];
-  const graph = makeBundleGraph(decoded, {
-    lines: cached.inputs.lines,
-    doorPoints: cached.inputs.doors,
-  });
-
-  assert.equal(graph.headingField, null, 'heading field must be lazy');
-  const sourceGraph = graphFromState(source.state);
+  const graph = makeBundleGraph(decoded);
+  assert.equal('headingField' in graph, false);
+  assert.equal('ensureHeadingField' in graph, false);
+  const sourceGraph = graphFromState(cached.state);
   const n = cached.state.nodes.length;
   const start = llOf(cached.state, cached.state.nodes[0]);
   const end = llOf(cached.state, cached.state.nodes[n - 1]);
   assert.deepEqual(graph.findPath(start, end), sourceGraph.findPath(start, end));
-
-  graph.ensureHeadingField();
-  assert.ok(graph.headingField);
-  assert.deepEqual(graph.headingField.query(start), sourceGraph.headingField.query(start));
 });
 
 test('multi-floor bundle round-trip and gzip', async () => {
@@ -156,9 +151,9 @@ test('real floor AS127-01 round-trip and route parity', () => {
   const { state } = realFloor('AS127', '01');
   const bytes = encodeBundle({ buildingId: 'AS127', floors: [{ floorId: '01', state }] });
   const decoded = decodeBundle(bytes).floors[0];
-  const adj = compareState(state, decoded);
+  compareState(state, decoded);
 
-  const routeState = { ...floorGraphState(decoded, adj) };
+  const routeState = floorGraphState(decoded);
   const n = state.nodes.length;
   const pairs = [
     [llOf(state, state.nodes[0]), llOf(state, state.nodes[n - 1])],
