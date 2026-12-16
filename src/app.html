@@ -7487,8 +7487,13 @@
         }
         console.log(`navGraph: ${cachedFloors} cached, ${fallbackFloors} built on device`);
 
+        // Wait for the next painted frame so the final status is visible
+        // before the synchronous router build below blocks the main thread.
+        // A single rAF resolves before paint; two frames guarantee a paint.
+        statusText.textContent = 'Preparing map...';
+        await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+
         // 3. OSM shapes (started in parallel above; likely already resolved).
-        statusText.textContent = 'Building campus router...';
         osmShapes = await osmPromise;
 
         campusRouter = buildCampusRouter(buildings, osmShapes, ignorePortals);
