@@ -206,8 +206,12 @@ still exist and are worth keeping documented for the full UI:
   shows **`Preparing map...`** and waits two animation frames before the
   synchronous campus-router build and map setup block the main thread, so the
   final status is displayed instead of leaving the splash frozen on the last
-  floor count. The extruded 3D structure source/layers are built lazily by
-  `ensureStructure3D()` on the first 3D toggle, not during 2D boot.
+  floor count. Each `floorPrefetch` entry is deleted as soon as its promise
+  resolves, releasing the raw parsed floor JSON after `loadFloor()` extracts
+  its data. The extruded 3D structure source/layers are built lazily by
+  `ensureStructure3D()` on the first 3D toggle, not during 2D boot. Minimal-nav
+  `app.html` also does not instantiate `ensureLocator()`/the particle filter at
+  boot; the retained live-position code stays inert (`locator` is null).
 - **Cached graphs:** boot fetches each building's `graphUrl` bundle in parallel,
   gunzips/decodes it, and builds a **CSR-native** `graphFromState` graph
   directly from the bundle's `adjOffsets`/`adjNeighbors`; reverse CSR rows are

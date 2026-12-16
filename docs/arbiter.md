@@ -4,6 +4,8 @@
 
 Runs **GPS and PDR at the same time** and chooses a source by policy, so the
 app transitions in and out of buildings on its own — no mode switch.
+On minimal-nav `app.html`, `ensureLocator()` is removed and no arbiter is
+instantiated; the legacy `index.html` demo still uses it.
 Export: `PositionArbiter`.
 
 Public API: `gps(fix)`, `step({ stepLengthM, headingRad, headingSigmaRad? })`,

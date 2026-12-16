@@ -4,7 +4,9 @@
 
 Estimates **where the walker is** from steps + heading + the floor plan, with no
 beacon or camera. It also finds a corridor's axis (to correct heading drift
-indoors). Exports:
+indoors). On the minimal-nav `app.html`, `ensureLocator()` is removed and this
+particle filter is not instantiated; the legacy `index.html` demo still uses
+it. Exports:
 
 - `ParticleFilter` — map-matching particle filter (PDR). Constructor/options
   include `seedWalkable`, `persistentHeadingDeg`, `segmentStepM`,

@@ -456,7 +456,9 @@ measurements were taken) and load was once ~40 s. Fixes so far:
    neither waits for navGraphs. `style.load` awaits the prefetches and builds
    floors sequentially (CPU-bound), time-slicing in ~16 ms budgets with
    `scheduler.yield()` (MessageChannel fallback) instead of one clamped timer
-   per floor so the status line paints without timer-stack delay. After the last
+   per floor so the status line paints without timer-stack delay. Each
+   `floorPrefetch` entry is deleted as soon as its promise resolves, so raw
+   parsed floor JSON is not retained for the page lifetime. After the last
    floor, boot sets `statusText` to `Preparing map...`
    and awaits **two `requestAnimationFrame`s** before the synchronous
    `buildCampusRouter` + map/structure build: a single rAF resolves before
@@ -690,8 +692,11 @@ and a learned "mouse sensor"/optical flow was judged the wrong tool for a
   deleted. `locate.mjs` keeps `corridorAxis` and `HeadingDriftCalibrator` as
   standalone tested helpers, unused by `app.html`/`index.html`; PDR heading is
   the calibrated compass + trim and GPS course, with no floor-plan snapping.
-- **GPS and PDR run simultaneously** — no indoor/outdoor mode flag. Once PDR
-  exists it is the default source; indoor/implausible fixes hand over to PDR
+- **GPS and PDR run simultaneously** — no indoor/outdoor mode flag. On
+  minimal-nav `app.html` the locator/ParticleFilter is not instantiated at boot
+  (`ensureLocator()` removed; `locator` stays null and the retained live-nav
+  code is inert). `index.html` still uses the locator. Once PDR exists it is
+  the default source; indoor/implausible fixes hand over to PDR
   immediately with no hysteresis. Outdoors GPS overrides free-roaming PDR only
   when the fix is `<= gpsOverrideAccuracyM` (3 m) or PDR is uninitialized. PDR's
   own uncertainty (growing with distance walked) feeds the filter cap, GPS

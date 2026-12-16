@@ -30,8 +30,6 @@
   <link rel="modulepreload" href="./magnetometer.mjs" />
   <link rel="modulepreload" href="./autocal.mjs" />
   <link rel="modulepreload" href="./anchorcal.mjs" />
-  <link rel="modulepreload" href="./locate.mjs" />
-  <link rel="modulepreload" href="./arbiter.mjs" />
   <link rel="modulepreload" href="./places.mjs" />
   <link rel="modulepreload" href="./roompin.mjs" />
   <link rel="modulepreload" href="./watershed.mjs" />
@@ -1854,8 +1852,6 @@
     import { createMotion, StepLengthModel, wrapAngle } from './motion.mjs';
     import { GpsStepCalibrator } from './autocal.mjs';
     import { AnchorStepCalibrator } from './anchorcal.mjs';
-    import { ParticleFilter } from './locate.mjs';
-    import { PositionArbiter } from './arbiter.mjs';
     import { splitRoomQuery, findRoom, findRoomExact, doorwayFor, normName, nameTokens,
              placeTarget, buildPlaceIndex, searchPlaces, resolvePlace } from './places.mjs';
     import { resolveRoomPin } from './roompin.mjs';
@@ -2205,7 +2201,6 @@
       // The floor currently displayed is authoritative ("I'm Here" on the 3rd
       // floor must bind to the 3rd floor, not whichever floor's centroid is
       // marginally nearest - stacked floors share a footprint).
-      ensureLocator(ll, floorOfView(), buildingHint);
       if (!locator) { statusText.textContent = 'Buildings still loading'; return; }
       // An anchor outside or near an exterior door may seed off-plan.
       updateFreeRoam({ lon: ll[0], lat: ll[1] });
@@ -2235,7 +2230,6 @@
       if (level > 0) setFloor(level);
       stopGps();
       ensureLiveSetup();
-      ensureLocator(ll, floor.floorId, building.id);
       if (!locator || locator.building.id !== building.id || locator.floor.floorId !== floor.floorId) {
         statusText.textContent = 'Could not bind PDR to that room';
         return false;
@@ -2280,7 +2274,6 @@
       const floorId = currentFloorId();
       const hit = campusRouter.buildingAt(ll, floorId);
       if (!hit || hit.floor === locator.floor) return;
-      ensureLocator(ll, floorId);
       renderEstimate(locator.arbiter.estimate(performance.now()));
     }
 
@@ -5078,9 +5071,9 @@
     let followRaf = null;         // requestAnimationFrame handle
     let followFraming = false;    // the one-shot enable ease owns the camera
 
-    // PDR + GPS locator (motion.mjs -> locate.mjs -> arbiter.mjs). GPS and
-    // dead reckoning run at the same time; the arbiter picks whichever is
-    // more accurate, so the app transitions in and out of buildings on its own.
+    // PDR + GPS locator (retained live-navigation code only; minimal-nav does
+    // not instantiate the particle filter/locator at boot). GPS and dead
+    // reckoning would run together in the full Navigator.
     const stepModel = new StepLengthModel();
     // Recent walking cadence for route ETAs. Sensor steps give cadence in Hz;
     // hold the last value briefly so a route requested right after walking uses
@@ -5151,64 +5144,15 @@
     headingTrimEl.value = String(headingTrimDeg);
     syncHeadingTrim();
     let motion = null;
-    let locator = null;    // { building, floor, filter, arbiter }
+    let locator = null;    // always null on minimal-nav (PDR/locator removed)
     let currentEstimate = null;
-    // Whether the live position is authoritative yet. The boot locator seeds a
-    // cloud at the map centre purely so PDR can run - it is NOT the user's real
-    // location, so the estimate must not move the marker or re-plan the route
-    // until an absolute source (GPS, "I'm Here", or a completed calibration)
-    // has seeded it.
+    // Whether the live position is authoritative yet (retained live-nav code;
+    // no locator is created on this branch).
     let positionSeeded = false;
 
-    function floorCentroid(floor) {
-      let x = 0, y = 0, n = 0;
-      for (const seg of floor.obstacleLines) for (const [lon, lat] of seg) { x += lon; y += lat; n++; }
-      return n ? [x / n, y / n] : null;
-    }
-
-    function nearestFloor([lon, lat]) {
-      let best = null, bestD = Infinity;
-      const mpd = metresPerDegree(lat);
-      for (const b of buildings) {
-        for (const f of b.floors) {
-          const c = floorCentroid(f);
-          if (!c) continue;
-          const d = Math.hypot((c[0] - lon) * mpd.lon, (c[1] - lat) * mpd.lat);
-          if (d < bestD) { bestD = d; best = { building: b, floor: f }; }
-        }
-      }
-      return best;
-    }
-
-    const SKYBRIDGE_LINK_M = 120;       // pairing cap for unmarked portals
     const SKYBRIDGE_TRIGGER_M = 5.0;    // activation radius from the portal pair
     const SKYBRIDGE_MID_T = 0.45;       // switch after this fraction of the link
     const SKYBRIDGE_NEAR_T = 0.25;      // near-destination fallback threshold
-
-    /**
-     * Portal pairs joining two floors. Explicit `to` marks win (and may cross
-     * floors); otherwise the portals must be within SKYBRIDGE_LINK_M.
-     */
-    function skybridgeLinks(a, aBuilding, b, bBuilding) {
-      if (!a || !b || a === b || aBuilding === bBuilding) return [];
-      const out = [];
-      for (const s of a.skybridges ?? []) {
-        if (!s.ll) continue;
-        for (const t of b.skybridges ?? []) {
-          if (!t.ll) continue;
-          if (s.toFloor && !s.to) continue;
-          if (t.toFloor && !t.to) continue;
-          if (s.to && s.to !== bBuilding.id) continue;
-          if (t.to && t.to !== aBuilding.id) continue;
-          if (s.toFloor && s.toFloor !== b.floorId) continue;
-          if (t.toFloor && t.toFloor !== a.floorId) continue;
-          const d = lonLatDistM(s.ll, t.ll);
-          if (!(s.to || t.to) && d > SKYBRIDGE_LINK_M) continue;
-          out.push({ from: s.ll, to: t.ll, d });
-        }
-      }
-      return out;
-    }
 
     /** Position of `ll` along a portal pair (t=0 source, t=1 destination). */
     function skybridgeProjection(ll, a, b) {
@@ -5221,147 +5165,6 @@
       const qx = a[0] + (b[0] - a[0]) * tc;
       const qy = a[1] + (b[1] - a[1]) * tc;
       return { t, dist: lonLatDistM(ll, [qx, qy]) };
-    }
-
-    // Bind the locator to a building/floor. The DISPLAYED floor wins when it
-    // is known ("I'm Here" passes `floorOfView()`): stacked floors share a
-    // footprint, so the centroid-nearest pick cannot tell "03" from "01" and
-    // an upper-floor anchor used to bind to the ground floor. Falls back to
-    // the centroid pick for GPS fixes / boot, which carry no floor. Re-built
-    // only when the floor changes, so the particle cloud is preserved.
-    function ensureLocator([lon, lat], floorHint, buildingHint = null) {
-      let pick = null;
-      if (buildingHint) {
-        const b = buildings.find((x) => x.id === buildingHint);
-        const f = b?.floors.find((x) => x.floorId === floorHint);
-        if (b && f) pick = { building: b, floor: f };
-      }
-      if (!pick && floorHint && campusRouter) {
-        const hit = campusRouter.buildingAt([lon, lat], floorHint);
-        if (hit) pick = { building: hit.building, floor: hit.floor };
-      }
-      if (!pick) pick = nearestFloor([lon, lat]);
-      if (!pick) return;
-      if (locator && locator.floor === pick.floor &&
-          (!buildingHint || locator.building.id === buildingHint)) return;
-      const skybridgeNeighbors = [];
-      for (const b of buildings) {
-        for (const f of b.floors) {
-          if (f === pick.floor) continue;
-          for (const link of skybridgeLinks(pick.floor, pick.building, f, b)) {
-            skybridgeNeighbors.push({ building: b, floor: f, from: link.from, to: link.to });
-          }
-        }
-      }
-      // A floor's raster (navGraph) ends at its own wall bbox. A connected
-      // complex is split across several plans (AS117 and AS119 are one
-      // building with separate navgraphs), so a body crossing from one into
-      // its neighbour hits that bbox as an INVISIBLE wall: the cloud piles up
-      // in a line along it instead of following. PDR is therefore bound to the
-      // UNION of every plan at this floor level - walls still block, a gap
-      // between separate buildings still blocks (nothing walkable in between),
-      // but an opening shared by two plans is continuous.
-      const level = pick.floor.floorId;
-      const sameLevel = buildings
-        .map((b) => ({ b, f: b.floors.find((x) => x.floorId === level) }))
-        .filter((x) => x.f);
-      const levelGraphs = sameLevel.map((x) => x.f.navGraph);
-      const isWalkable = (ll) => levelGraphs.some((gr) => gr.isWalkable(ll));
-      // Each raster stops at its own wall bbox (padded by one clearance);
-      // `isWalkable` is false everywhere beyond it. That edge is NOT a wall, it
-      // is just the end of the mapped plan. Walls must still block INSIDE a
-      // plan, but outside every plan the space is unmapped - the walker may
-      // legitimately be there (outdoors), so PDR is NOT snapped back to the plan
-      // and may dead-reckon away freely. This is what lets outdoor PDR work:
-      // the cloud walks out of a door and keeps going, with no GPS fix needed.
-      const pdrWalkable = (ll) => {
-        let inAny = false;
-        for (const gr of levelGraphs) {
-          if (gr.inBounds(ll)) {
-            inAny = true;
-            if (gr.isWalkable(ll)) return true;
-          }
-        }
-        // Inside a plan but blocked by a wall -> blocked; outside every plan ->
-        // free (unmapped space, e.g. the outdoors).
-        return !inAny;
-      };
-      // Proximity buckets so the plan the point is actually near is searched
-      // first (a plan the point is far outside must NOT be handed the full
-      // 500-cell radius - it spirals every ring for ~0.2 s).
-      const GRAPH_MARGINS_M = [0, 10, 30, 100, 300];
-      const boundsRank = (gr, ll) => {
-        for (let i = 0; i < GRAPH_MARGINS_M.length; i++) {
-          if (gr.inBounds(ll, GRAPH_MARGINS_M[i])) return i;
-        }
-        return GRAPH_MARGINS_M.length;
-      };
-      /**
-       * Nearest STRICTLY-walkable point across the same-level plans (real
-       * mapped space only - never the free off-plan void - so GPS-validity and
-       * recovery still snap onto the plan). Short-circuits when the point is
-       * already walkable, searches the nearest plan first, and caps each later
-       * search by the best distance found so far - so off-plan plans do a few
-       * rings, not the full radius. (The naive union spiralled every plan at
-       * radius 500: ~430 ms per "I'm Here" / floor change.)
-       */
-      const nearestWalkable = (ll, maxRadius) => {
-        if (isWalkable(ll)) return ll;
-        const cap0 = maxRadius ?? 60;
-        const ordered = levelGraphs
-          .map((gr) => ({ gr, rank: boundsRank(gr, ll) }))
-          .sort((a, b) => a.rank - b.rank);
-        let best = null, bestD = Infinity, cap = cap0;
-        for (const { gr } of ordered) {
-          const p = gr.nearestWalkable?.(ll, cap);
-          if (!p) continue;
-          const d = lonLatDistM(ll, p);
-          if (d < bestD) {
-            bestD = d; best = p;
-            cap = Math.min(cap0, Math.max(1, Math.ceil(d / 0.1)));
-          }
-        }
-        return best;
-      };
-      // Outdoors, PDR free-roams but must stay off every building that has a
-      // plan at this level (the bound one included) - so the cloud cannot cut
-      // through a building, while a gap between buildings, or a bridge passing
-      // over a building with no floor here, stays usable.
-      const isOutsideBuildings = (ll) => !isWalkable(ll);
-      const filter = new ParticleFilter({
-        isWalkable: pdrWalkable, nearestWalkable, count: 1000,
-        // Seeding uses the STRICT union (no off-plan margin) so a manual anchor
-        // never spawns particles outside the building.
-        seedWalkable: isWalkable,
-      });
-      locator = {
-        building: pick.building, floor: pick.floor, filter, isWalkable,
-        exits: pick.floor.exits ?? [],
-        skybridgeNeighbors,
-        isOutsideBuildings,
-        arbiter: new PositionArbiter({
-          filter,
-          isWalkable,
-          nearestWalkable,
-          isOutsideBuildings,
-        }),
-      };
-      // Seed the cloud so PDR is live immediately. The particle filter does
-      // nothing until seeded, and indoors GPS is usually too poor to re-seed
-      // it - without this, steps are counted but never move the marker.
-      const centroid = floorCentroid(pick.floor);
-      const seed = nearestWalkable([lon, lat], 500)
-        || (centroid && nearestWalkable(centroid))
-        || [lon, lat];
-      // A modest radius: this is a heuristic re-bind (floor change / boot), not
-      // a correction, so it should not repaint the whole floor.
-      const REBIND_SEED_SPREAD_M = 2.5;
-      updateFreeRoam({ lon: seed[0], lat: seed[1] });
-      filter.seed(seed, { spreadM: REBIND_SEED_SPREAD_M });
-      // Hold the trusted radius at the seed's own spread so the accuracy cap
-      // cannot shrink the fresh cloud below it on the first step; it grows with
-      // walked distance from there.
-      locator.arbiter.setAccuracyFloor(REBIND_SEED_SPREAD_M * 2);
     }
 
     const FREE_ROAM_DOOR_M = 3;
@@ -5408,7 +5211,6 @@
         if (!n.floor.navGraph?.isWalkable?.(ll)) continue;
         const level = floorLevels.indexOf(n.floor.floorId) + 1;
         if (level > 0) setFloor(level);
-        ensureLocator(ll, n.floor.floorId, n.building.id);
         return locator.arbiter.estimate(performance.now()) ?? est;
       }
       return est;
@@ -5902,7 +5704,6 @@
       // Feed GPS to the arbiter too; if PDR is currently more accurate the
       // marker will be re-rendered from the filter instead.
       const t = performance.now();
-      ensureLocator(posLonLat);
       if (locator) {
         locator.arbiter.gps({
           lon: longitude, lat: latitude, accuracy, t,
@@ -5993,10 +5794,10 @@
         },
       });
 
-      // Start dead reckoning alongside GPS; the arbiter chooses between them.
-      // motion.mjs owns the orientation listener (absolute-only, smoothed) and
-      // requests iOS permission in its start().
-      ensureLocator([map.getCenter().lng, map.getCenter().lat]);
+      // Start dead reckoning alongside GPS; motion.mjs owns the orientation
+      // listener (absolute-only, smoothed) and requests iOS permission in its
+      // start(). The particle-filter locator is not instantiated on this
+      // minimal-nav branch.
       startMotion();
       applyLiveMode();   // the marker may have been re-created in this mode
     }
@@ -7070,7 +6871,12 @@
               }
             }
             for (const floor of config.floors) {
-              const result = await prefetched.get(floor);
+              let result;
+              try {
+                result = await prefetched.get(floor);
+              } finally {
+                prefetched.delete(floor);
+              }
               if (result.error) {
                 console.warn(`Failed to load ${config.id} ${floor.floorId}:`, result.error);
                 continue;
@@ -7125,8 +6931,6 @@
         if (map.getLayer('portal-labels')) map.moveLayer('portal-labels');
         try { buildBuildingLabels(); }       // name/code labels (minzoom 18.5)
         catch (err) { console.warn('building labels failed:', err); }
-        // Bind the locator to the floor nearest the view now that graphs exist.
-        ensureLocator([map.getCenter().lng, map.getCenter().lat]);
 
         statusText.textContent = 'Ready';
         // A shared ?code= room link is an explicit destination: open with its

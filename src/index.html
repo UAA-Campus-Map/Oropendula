@@ -3009,7 +3009,12 @@
             const building = { id: config.id, groundFloor: config.groundFloor, floors: [],
                                sourceId: null, sourceName: null };
             for (const floor of config.floors) {
-              const result = await prefetched.get(floor);
+              let result;
+              try {
+                result = await prefetched.get(floor);
+              } finally {
+                prefetched.delete(floor);
+              }
               if (result.error) {
                 console.warn(`Failed to load ${config.id} ${floor.floorId}:`, result.error);
                 continue;
