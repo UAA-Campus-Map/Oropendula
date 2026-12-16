@@ -248,7 +248,7 @@
     const FIT_PADDING = { left: 340, top: 60, right: 60, bottom: 60 };
     const LS_KEY = 'import-tool-config';
     // OSM path cache inputs - must match index.html / gen-osm.mjs.
-    const OSM_ARCHIVE_URL = 'https://uaa-campus-map.net/scak.pmtiles';
+    const OSM_ARCHIVE_URL = './scak.pmtiles';
     const OSM_PAD_M = 200;
     const OSM_ZOOM = 15;
 
@@ -458,7 +458,7 @@
       if (!el) return;
       if (osmCacheBBox === null) {
         try {
-          const res = await fetch(`/osm-paths.json?t=${Date.now()}`, { cache: 'no-store' });
+          const res = await fetch(`./osm-paths.json?t=${Date.now()}`, { cache: 'no-store' });
           osmCacheBBox = res.ok ? (await res.json()).bbox : undefined;
         } catch { osmCacheBBox = undefined; }
       }
@@ -1977,7 +1977,7 @@
         generatedOsmJson = null;
       }
       try {
-        const res = await fetch(`/osm-paths.json?t=${Date.now()}`, { cache: 'no-store' });
+        const res = await fetch(`./osm-paths.json?t=${Date.now()}`, { cache: 'no-store' });
         if (res.ok) {
           const cache = await res.json();
           if (bboxCovers(cache.bbox, required)) {

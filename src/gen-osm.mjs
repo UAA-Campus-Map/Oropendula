@@ -11,11 +11,11 @@
  */
 import { readFileSync, writeFileSync } from 'fs';
 import { loadOsmShapes } from './osm.mjs';
-import { pmtilesGetZxy } from './pmtiles-node.mjs';
+import { parsePmtiles, getCompressedTile } from './pmtiles-edit.mjs';
 import { makeToLL, metresPerDegree } from './geo.mjs';
 import { portalsFromCache } from './campus.mjs';
 
-const OSM_URL = 'https://uaa-campus-map.net/scak.pmtiles';
+const OSM_FILE = new URL('./scak.pmtiles', import.meta.url);
 const PAD_M = 200;   // must match OSM_BBOX_PAD_M in index.html
 
 const CONFIG = JSON.parse(readFileSync(new URL('./buildings-config.json', import.meta.url), 'utf8'));
@@ -67,9 +67,16 @@ const buildings = CONFIG.map(cfg => ({
 
 const bbox = outdoorBBox(buildings, PAD_M);
 console.log('bbox', bbox);
+const archive = await parsePmtiles(
+  new Uint8Array(readFileSync(OSM_FILE)));
 const osm = await loadOsmShapes({
-  url: OSM_URL, bbox,
-  fetchTile: (z, x, y) => pmtilesGetZxy(OSM_URL, z, x, y),
+  url: './scak.pmtiles', bbox, zoom: 15,
+  fetchTile: async (z, x, y) => {
+    // Read the local archive under src/ so a branch's edited archive is used
+    // (never the unrelated site-root copy).
+    const raw = getCompressedTile(archive, z, x, y);
+    return raw ? raw.slice().buffer : null;
+  },
 });
 const out = {bbox, zoom: 15, stats: osm.stats, shapes: osm.shapes};
 writeFileSync(new URL('./osm-paths.json', import.meta.url), JSON.stringify(out));

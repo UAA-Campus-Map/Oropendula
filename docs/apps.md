@@ -313,6 +313,17 @@ app never reads (the whitelist mirrors `isWallLayer`/`isDoorLayer`/
 — either the displayed floor or the whole campus as one zip (`export all json`,
 plus `buildings-config.json`). See [`floorjson.md`](floorjson.md).
 
+## `pmtiles-editor.html` — PMTiles map editor
+
+Client-side editor for adding features (such as a crosswalk) to the PMTiles v3
+basemap archive. Load a local or served `scak.pmtiles`, draw a LineString /
+Polygon / Point on the map with the Crosswalk preset (source-layer `roads`,
+`kind: path`, `kind_detail: crossing`), then download a patched archive. It
+preserves existing tile contents, compresses new MVT bytes, rebuilds root/leaf
+directories, and updates TileJSON metadata; see [`pmtiles-editor.md`](pmtiles-editor.md).
+The patching/PMTiles reader-writer lives in `pmtiles-edit.mjs` and is tested by
+`node --test src/pmtiles-edit.test.mjs`.
+
 ## `places.html` — the places admin page
 
 Edits `places.json`, the place nicknames the search box understands ("Subway",

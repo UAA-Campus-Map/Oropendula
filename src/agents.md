@@ -98,6 +98,16 @@ in code, docs, deployment, and import-tool settings.
 - `pmtiles-node.mjs` — dependency-free PMTiles v3 reader (header + leaf-dir
   walk + Hilbert tile IDs) for Node; used by the smoke tests and `gen-osm.mjs`.
   Byte-identical output to the official library.
+- `pmtiles-edit.mjs` + `pmtiles-editor.html` — dependency-free PMTiles v3
+  **writer/editor**: parse header/metadata/directories, read tiles, append
+  GeoJSON features to an MVT source-layer while preserving existing features,
+  gzip modified tiles, rebuild root/leaf directories under the 16 KiB root
+  limit, and download a patched `.pmtiles`. The HTML tool draws features on the
+  map with a crosswalk preset (`roads` layer, `kind: path`,
+  `kind_detail: crossing`), snaps clicked points to the nearest existing path
+  graph node (configurable radius, default 20 m), and previews pending edits as
+  an overlay. Tests:
+  `node --test src/pmtiles-edit.test.mjs`. See `docs/pmtiles-editor.md`.
 - **`buildings-config.json`** (in `src/`, the site root) — the building
   registrations. `app.html` and `index.html` fetch it at boot (top-level await;
   **no fallback** — the app will not boot without it). Produced by the import
@@ -222,6 +232,14 @@ in code, docs, deployment, and import-tool settings.
   rooms against the registered floor labels, and downloads the file for an
   out-of-band upload. It has no server-side write endpoint and is served
   without auth.
+- `pmtiles-editor.html` — static PMTiles map editor: load a local or served
+  `scak.pmtiles`, draw a feature (crosswalk preset -> `roads` layer
+  `kind_detail: crossing`), and download a patched archive. Clicked points
+  snap to the nearest OSM path graph node built from the loaded archive (default
+  20 m radius), so new crosswalks join the outdoor graph without splitting
+  edges. It uses `pmtiles-edit.mjs` to patch MVT tiles and rebuild PMTiles v3
+  directories; after deploying, re-run `gen-osm.mjs` if routing should include
+  the new path. See `docs/pmtiles-editor.md`.
 - `smoke.mjs` — the test gate (`node smoke.mjs`). Check count scales with the
   floor/exit count (several hundred currently); **all must pass**, zero
   failures tolerated. It reads its registrations from
@@ -422,11 +440,13 @@ measurements were taken) and load was once ~40 s. Fixes so far:
 3. **OSM paths cache** — `osm-paths.json` (bbox + shapes) is decoded from the
    pmtiles archive once; `app.html`/`index.html` load it when its bbox covers
    the campus, else decode live. Removes ~6 s. **Regenerate and deploy
-   `osm-paths.json` whenever the building set / campus bbox changes** (the cache
-   stops covering). Normal path: the import tool's **Download osm-paths.json**
-   button (`import-v2.html` also includes it in the deploy ZIP; manual,
-   in-browser decode via osm.mjs; same bbox and schema, verified bit-identical
-   against the checked-in cache); `gen-osm.mjs` is the CLI fallback.
+   `osm-paths.json` whenever the building set / campus bbox OR the PMTiles
+   archive changes** (edited crosswalks won't enter routing otherwise). Normal
+   path: the import tool's **Download osm-paths.json** button (relative
+   `./scak.pmtiles` so subpath branches use their own archive; `import-v2.html`
+   also includes it in the deploy ZIP); `gen-osm.mjs` reads `src/scak.pmtiles`
+   directly as the CLI fallback. The served root `scak.pmtiles` is a different
+   archive copy — never point branch tools at it.
 4. **Selective floor drawing** — floor plans used to be added to the map for
    every floor at boot (visible), then hidden once the picker was ready, so all
    plans flashed during load and map time went to floors nobody viewed.

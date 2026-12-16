@@ -1,0 +1,719 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>PMTiles map editor</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@6.9.0/dist/maplibre-gl.css" />
+  <script src="https://unpkg.com/pmtiles@4.5.0/dist/pmtiles.js"></script>
+  <style>
+    :root {
+      --accent: #2563eb;
+      --ink: #0f172a;
+      --muted: #64748b;
+      --line: #dbe2ea;
+      --panel: rgba(255, 255, 255, 0.96);
+    }
+    * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; }
+    html, body { margin: 0; height: 100%; }
+    #map { position: absolute; inset: 0; }
+    #panel {
+      position: absolute; z-index: 5; top: 12px; left: 12px;
+      width: min(360px, calc(100vw - 24px)); max-height: calc(100% - 24px);
+      overflow: auto; background: var(--panel); color: var(--ink);
+      border: 1px solid var(--line); border-radius: 12px; padding: 14px;
+      box-shadow: 0 6px 28px rgba(15, 23, 42, 0.22); font-size: 13px;
+    }
+    h1 { font-size: 16px; margin: 0 0 4px; }
+    h2 { font-size: 13px; margin: 14px 0 6px; }
+    .sub { color: var(--muted); font-size: 11.5px; line-height: 1.45; margin: 0 0 10px; }
+    .hint { color: var(--muted); font-size: 11px; line-height: 1.45; margin: 6px 0 0; }
+    label { display: block; margin: 8px 0 0; font-size: 12px; font-weight: 600; }
+    input[type=text], input[type=number], input[type=file], select, textarea {
+      width: 100%; margin-top: 3px; padding: 6px 7px; font-size: 12px;
+      border: 1px solid var(--line); border-radius: 7px; background: #fff; color: var(--ink);
+      font-family: inherit;
+    }
+    textarea { min-height: 112px; resize: vertical; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11px; line-height: 1.45; }
+    #drop {
+      border: 2px dashed #94a3b8; border-radius: 9px; padding: 13px 10px;
+      text-align: center; color: #64748b; margin: 8px 0; background: #f8fafc;
+    }
+    #drop.over { border-color: var(--accent); background: #eff6ff; color: var(--accent); }
+    .row { display: flex; gap: 6px; margin: 7px 0; }
+    .row > * { flex: 1; min-width: 0; }
+    button {
+      border: 1px solid var(--line); border-radius: 7px; background: #fff;
+      color: var(--ink); padding: 7px 8px; font-size: 12px; cursor: pointer;
+    }
+    button:hover:not(:disabled) { border-color: #94a3b8; }
+    button:disabled { opacity: 0.45; cursor: default; }
+    button.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 700; }
+    button.active { background: #eff6ff; border-color: var(--accent); color: var(--accent); font-weight: 700; }
+    #archive-info { margin-top: 8px; padding: 8px 9px; border-radius: 8px; background: #f8fafc; border: 1px solid var(--line); font-size: 11px; line-height: 1.5; white-space: pre-wrap; }
+    #archive-info b { color: #334155; }
+    #pending-list { display: flex; flex-direction: column; gap: 6px; }
+    .pending-item {
+      display: flex; align-items: center; gap: 8px; padding: 7px 8px;
+      border: 1px solid var(--line); border-radius: 8px; background: #fff;
+    }
+    .pending-item .info { flex: 1; min-width: 0; font-size: 11px; line-height: 1.4; }
+    .pending-item .info b { display: block; font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .pending-item .info span { color: var(--muted); }
+    .pending-item button { flex: none; padding: 4px 7px; color: #b91c1c; }
+    #status { margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--line); color: #475569; white-space: pre-wrap; font-size: 11.5px; line-height: 1.45; }
+    .swatch { display: inline-block; width: 9px; height: 9px; border-radius: 2px; background: #ec4899; margin-right: 4px; vertical-align: middle; }
+    #point-count { display: flex; justify-content: space-between; }
+  </style>
+</head>
+<body>
+  <div id="map"></div>
+
+  <div id="panel">
+    <h1>PMTiles map editor</h1>
+    <p class="sub">Add vector features to a PMTiles v3 archive. Draw a feature on the map,
+      configure its source-layer and properties, then download a patched archive.
+      The pink overlay previews pending edits; the basemap uses the served style.</p>
+
+    <div id="drop">Drop a <code>.pmtiles</code> file here<br>or choose one below</div>
+    <input id="file" type="file" accept=".pmtiles,application/octet-stream" />
+    <div class="row">
+      <button id="loadServer" type="button">Load ./scak.pmtiles</button>
+    </div>
+    <div id="archive-info">No archive loaded.</div>
+
+    <h2>Feature</h2>
+    <div class="row">
+      <button id="preset" type="button">Crosswalk preset</button>
+    </div>
+    <label>Geometry
+      <select id="geom">
+        <option value="LineString" selected>LineString</option>
+        <option value="Polygon">Polygon</option>
+        <option value="Point">Point</option>
+      </select>
+    </label>
+    <label>Source layer
+      <select id="layer"></select>
+    </label>
+    <div id="fields" class="hint"></div>
+    <label>Properties (JSON object)
+      <textarea id="props" spellcheck="false">{
+  "kind": "path",
+  "kind_detail": "crossing",
+  "sort_rank": 800,
+  "min_zoom": 28
+}</textarea>
+    </label>
+    <label>Zoom(s) <span style="font-weight:400;color:var(--muted)">(comma-separated)</span>
+      <input id="zooms" type="text" inputmode="numeric" placeholder="15" />
+    </label>
+    <label>Snap to path node (m) <span style="font-weight:400;color:var(--muted)">(0 = off)</span>
+      <input id="snapRadius" type="number" min="0" max="100" step="1" value="20" />
+    </label>
+    <div id="snap-info" class="hint">Path-node snapping loads after an archive is loaded.</div>
+
+    <div class="row">
+      <button id="drawBtn" type="button">Draw on map</button>
+      <button id="finishBtn" type="button">Add feature</button>
+    </div>
+    <div class="row">
+      <button id="undoBtn" type="button">Undo point</button>
+      <button id="clearBtn" type="button">Clear points</button>
+    </div>
+    <div id="point-count" class="hint"><span>0 points</span><span id="draw-state">not drawing</span></div>
+
+    <h2>Pending edits <span id="pending-count">(0)</span></h2>
+    <div id="pending-list"></div>
+    <div class="row">
+      <button id="exportBtn" class="primary" type="button" disabled>Download patched .pmtiles</button>
+    </div>
+    <div id="status">Load a PMTiles archive to begin.</div>
+    <p class="hint">Endpoints snap to the nearest existing OSM path graph node (within the snap radius)
+      by default, so a new crosswalk joins the outdoor network without splitting edges.
+      After deploying the patched archive, re-run <code>node gen-osm.mjs</code>
+      (or let the app decode the PMTiles live) if the new path should be part of the
+      outdoor walking network. Only none/gzip compressed MVT archives are supported here.</p>
+  </div>
+
+  <script>
+    const showEditorError = (msg) => {
+      const el = document.getElementById('status');
+      if (el) el.textContent = `Error: ${msg}`;
+      console.error(msg);
+    };
+    window.addEventListener('error', (e) => showEditorError(e.message || String(e.error || e)));
+    window.addEventListener('unhandledrejection', (e) =>
+      showEditorError(e.reason?.message || String(e.reason || e)));
+  </script>
+  <script type="module">
+    import * as maplibregl from './maplibre-gl.mjs';
+    import { parsePmtiles, patchPmtiles, readTile } from './pmtiles-edit.mjs';
+    import { loadOsmShapes } from './osm.mjs';
+    import { buildOutdoorGraph, portalsFromCache } from './campus.mjs';
+    import { makeToLL, metresPerDegree } from './geo.mjs';
+
+    maplibregl.setWorkerUrl('./maplibre-gl-worker.mjs');
+    const protocol = new pmtiles.Protocol({ metadata: true });
+    maplibregl.addProtocol('pmtiles', protocol.tile);
+
+    const $ = (id) => document.getElementById(id);
+    const emptyFC = { type: 'FeatureCollection', features: [] };
+    const map = new maplibregl.Map({
+      container: 'map',
+      zoom: 17,
+      center: [-149.832240, 61.189856],
+      style: './style.json',
+    });
+
+    const state = {
+      bytes: null,
+      archive: null,
+      name: 'scak.pmtiles',
+      drawing: false,
+      draftPoints: [],
+      pending: [],
+      nextId: 1,
+      busy: false,
+      graph: null,          // buildOutdoorGraph result for the loaded archive
+      graphPromise: null,
+      graphEpoch: 0,
+    };
+
+    map.on('load', () => {
+      map.addSource('pte-pending', { type: 'geojson', data: emptyFC });
+      map.addLayer({
+        id: 'pte-pending-fill', type: 'fill', source: 'pte-pending',
+        filter: ['==', ['geometry-type'], 'Polygon'],
+        paint: { 'fill-color': '#ec4899', 'fill-opacity': 0.22 },
+      });
+      map.addLayer({
+        id: 'pte-pending-line', type: 'line', source: 'pte-pending',
+        filter: ['any', ['==', ['geometry-type'], 'LineString'], ['==', ['geometry-type'], 'Polygon']],
+        layout: { 'line-cap': 'round', 'line-join': 'round' },
+        paint: { 'line-color': '#db2777', 'line-width': 4 },
+      });
+      map.addSource('pte-draft', { type: 'geojson', data: emptyFC });
+      map.addLayer({
+        id: 'pte-draft-line', type: 'line', source: 'pte-draft',
+        filter: ['==', ['geometry-type'], 'LineString'],
+        layout: { 'line-cap': 'round', 'line-join': 'round' },
+        paint: { 'line-color': '#2563eb', 'line-width': 3, 'line-dasharray': [2, 1.5] },
+      });
+      map.addSource('pte-vertices', { type: 'geojson', data: emptyFC });
+      map.addLayer({
+        id: 'pte-vertices', type: 'circle', source: 'pte-vertices',
+        paint: {
+          'circle-radius': 5,
+          'circle-color': '#ffffff',
+          'circle-stroke-color': '#2563eb',
+          'circle-stroke-width': 2,
+        },
+      });
+      map.on('click', async (e) => {
+        if (!state.drawing || state.busy) return;
+        const raw = [e.lngLat.lng, e.lngLat.lat];
+        const snapped = await snapPoint(raw);
+        if (!state.drawing) return;
+        const ll = snapped.ll;
+        if (snapped.snapped) {
+          setStatus(`Snapped point ${snapped.distance.toFixed(1)} m to the nearest path node.`);
+        } else if (snapped.radius > 0 && snapped.distance != null) {
+          setStatus(`No path node within ${snapped.radius} m (nearest is ${snapped.distance.toFixed(1)} m away).`);
+        }
+        const geomType = $('geom').value;
+        if (geomType === 'Point') state.draftPoints = [ll];
+        else state.draftPoints.push(ll);
+        updateDraft();
+      });
+      updateOverlay();
+    });
+
+    let configPromise = null;
+    async function loadEditorConfig() {
+      if (!configPromise) {
+        configPromise = fetch('./buildings-config.json').then((res) => {
+          if (!res.ok) throw new Error(`buildings-config.json HTTP ${res.status}`);
+          return res.json();
+        });
+      }
+      return configPromise;
+    }
+
+    function campusBBoxFromConfig(config, padM = 200) {
+      let minLon = Infinity, minLat = Infinity, maxLon = -Infinity, maxLat = -Infinity;
+      const bump = ([lon, lat]) => {
+        if (!Number.isFinite(lon) || !Number.isFinite(lat)) return;
+        if (lon < minLon) minLon = lon;
+        if (lon > maxLon) maxLon = lon;
+        if (lat < minLat) minLat = lat;
+        if (lat > maxLat) maxLat = lat;
+      };
+      for (const b of config) {
+        for (const f of b.floors ?? []) {
+          const toLL = makeToLL(b, f);
+          const p = f.portals ? portalsFromCache(f.portals, toLL)
+            : { elevators: [], stairs: [], exits: [] };
+          for (const q of [...p.elevators, ...p.stairs, ...p.exits]) bump(q.ll);
+          if (f.exits?.length) {
+            for (const e of f.exits) bump(toLL(e.dxf[0], e.dxf[1]));
+          }
+          const bb = f.wallBBox;
+          if (Array.isArray(bb) && bb.length === 4) {
+            bump([bb[0], bb[1]]);
+            bump([bb[2], bb[3]]);
+          }
+        }
+      }
+      if (!isFinite(minLon)) throw new Error('campus bbox unavailable');
+      const m = metresPerDegree((minLat + maxLat) / 2);
+      return {
+        minLon: minLon - padM / m.lon, maxLon: maxLon + padM / m.lon,
+        minLat: minLat - padM / m.lat, maxLat: maxLat + padM / m.lat,
+      };
+    }
+
+    async function buildSnapGraph(archive) {
+      const config = await loadEditorConfig();
+      const bbox = campusBBoxFromConfig(config);
+      const { shapes } = await loadOsmShapes({
+        url: './scak.pmtiles', bbox, zoom: 15,
+        fetchTile: async (z, x, y) => {
+          const tile = await readTile(archive, z, x, y);
+          if (!tile) return null;
+          return tile.buffer.slice(tile.byteOffset, tile.byteOffset + tile.byteLength);
+        },
+      });
+      const graph = buildOutdoorGraph(shapes, 61.19, null);
+      if (!graph?.nodeCount) throw new Error('no OSM path nodes found in archive');
+      return graph;
+    }
+
+    function scheduleSnapGraph(archive) {
+      const epoch = ++state.graphEpoch;
+      state.graph = null;
+      state.graphPromise = buildSnapGraph(archive)
+        .then((graph) => {
+          if (epoch !== state.graphEpoch) return null;
+          state.graph = graph;
+          updateSnapInfo();
+          return graph;
+        })
+        .catch((err) => {
+          if (epoch !== state.graphEpoch) return null;
+          console.warn('PMTiles editor: path-node snapping unavailable:', err);
+          $('snap-info').textContent =
+            `Path-node snapping unavailable: ${err.message || err}`;
+          return null;
+        });
+      updateSnapInfo();
+    }
+
+    function updateSnapInfo() {
+      if (!state.archive) {
+        $('snap-info').textContent = 'Path-node snapping loads after an archive is loaded.';
+        return;
+      }
+      const radius = Math.max(0, Number($('snapRadius').value) || 0);
+      if (!state.graph) {
+        $('snap-info').textContent = 'Loading path nodes for snapping…';
+        return;
+      }
+      $('snap-info').textContent = radius > 0
+        ? `Snapping clicks to the nearest path node within ${radius} m ` +
+          `(${state.graph.nodeCount.toLocaleString()} nodes).`
+        : 'Path-node snapping off (0 m).';
+    }
+
+    async function readySnapGraph() {
+      if (state.graph) return state.graph;
+      if (state.graphPromise) await state.graphPromise;
+      return state.graph;
+    }
+
+    function snapToNearestNode(ll) {
+      const graph = state.graph;
+      const radius = Math.max(0, Number($('snapRadius').value) || 0);
+      if (!graph || radius <= 0) return { ll, snapped: false, radius };
+      let best = -1, bestD2 = Infinity;
+      const scale = graph.scale;
+      for (let i = 0; i < graph.nodes.length; i++) {
+        const n = graph.nodes[i];
+        const dx = (n[0] - ll[0]) * scale.lon;
+        const dy = (n[1] - ll[1]) * scale.lat;
+        const d2 = dx * dx + dy * dy;
+        if (d2 < bestD2) { bestD2 = d2; best = i; }
+      }
+      if (best < 0) return { ll, snapped: false, radius };
+      const distance = Math.sqrt(bestD2);
+      if (distance <= radius) {
+        return {
+          ll: graph.nodes[best].slice(), snapped: true, distance, radius,
+          original: ll,
+        };
+      }
+      return { ll, snapped: false, distance, radius };
+    }
+
+    async function snapPoint(ll) {
+      await readySnapGraph();
+      return snapToNearestNode(ll);
+    }
+
+    function setStatus(msg) { $('status').textContent = msg; }
+
+    function refreshArchiveInfo() {
+      const a = state.archive;
+      if (!a) {
+        $('archive-info').textContent = 'No archive loaded.';
+        return;
+      }
+      const h = a.header;
+      const layers = a.metadata?.vector_layers?.length ?? 0;
+      const kb = (state.bytes.length / 1024).toFixed(1);
+      const type = h.tileType === 1 ? 'MVT' : h.tileType === 6 ? 'MapLibre MVT' : `type ${h.tileType}`;
+      $('archive-info').innerHTML =
+        `<b>${escapeHtml(state.name)}</b> · ${kb} KiB\n` +
+        `zoom ${h.minZoom}–${h.maxZoom} · ${type} · ${a.entries.length.toLocaleString()} tile entries\n` +
+        `${layers} vector layer${layers === 1 ? '' : 's'} · internal ${compressionName(h.internalCompression)} · tiles ${compressionName(h.tileCompression)}`;
+    }
+
+    function compressionName(k) {
+      return k === 1 ? 'none' : k === 2 ? 'gzip' : `code ${k}`;
+    }
+
+    function escapeHtml(s) {
+      return String(s).replace(/[&<>"']/g, (ch) => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
+      }[ch]));
+    }
+
+    function populateLayers() {
+      const sel = $('layer');
+      const prev = sel.value;
+      sel.replaceChildren();
+      const layers = state.archive?.metadata?.vector_layers ?? [];
+      for (const vl of layers) {
+        const opt = document.createElement('option');
+        opt.value = vl.id;
+        opt.textContent = `${vl.id} (${vl.minzoom ?? 0}–${vl.maxzoom ?? '?'})`;
+        sel.appendChild(opt);
+      }
+      if (!layers.length) {
+        const opt = document.createElement('option');
+        opt.value = 'roads';
+        opt.textContent = 'roads (new layer)';
+        sel.appendChild(opt);
+      }
+      if (prev && layers.some((l) => l.id === prev)) sel.value = prev;
+      else if (layers.some((l) => l.id === 'roads')) sel.value = 'roads';
+      refreshLayerFields();
+    }
+
+    function refreshLayerFields() {
+      const layer = $('layer').value;
+      const vl = (state.archive?.metadata?.vector_layers ?? []).find((l) => l.id === layer);
+      if (!vl) {
+        $('fields').textContent = 'Not declared in metadata — it will be added if new.';
+        return;
+      }
+      const fields = Object.keys(vl.fields ?? {});
+      $('fields').textContent = fields.length
+        ? `Known fields: ${fields.join(', ')}`
+        : 'No declared fields.';
+    }
+
+    function applyCrosswalkPreset() {
+      const sel = $('layer');
+      if ([...sel.options].some((o) => o.value === 'roads')) sel.value = 'roads';
+      $('geom').value = 'LineString';
+      $('props').value = JSON.stringify({
+        kind: 'path',
+        kind_detail: 'crossing',
+        sort_rank: 800,
+        min_zoom: 28,
+      }, null, 2);
+      if (state.archive) $('zooms').value = String(state.archive.header.maxZoom);
+      refreshLayerFields();
+      setStatus('Crosswalk preset applied. Click “Draw on map”, click the crosswalk ends on the map (they snap to the nearest path node), then “Add feature”.');
+    }
+
+    function setDrawing(on) {
+      if (on && !state.archive) { setStatus('Load a PMTiles archive first.'); return; }
+      state.drawing = on;
+      $('drawBtn').classList.toggle('active', on);
+      $('drawBtn').textContent = on ? 'Drawing… (click map)' : 'Draw on map';
+      $('draw-state').textContent = on ? 'click map to add points' : 'not drawing';
+      map.getCanvas().style.cursor = on ? 'crosshair' : '';
+    }
+
+    function updateDraft() {
+      const n = state.draftPoints.length;
+      $('point-count').firstElementChild.textContent = `${n} point${n === 1 ? '' : 's'}`;
+      const pts = state.draftPoints;
+      const lineFC = { type: 'FeatureCollection', features: [] };
+      if (pts.length >= 2) {
+        lineFC.features.push({
+          type: 'Feature', properties: {},
+          geometry: { type: 'LineString', coordinates: pts },
+        });
+      }
+      map.getSource('pte-draft')?.setData(lineFC);
+      map.getSource('pte-vertices')?.setData({
+        type: 'FeatureCollection',
+        features: pts.map((ll) => ({
+          type: 'Feature', properties: {},
+          geometry: { type: 'Point', coordinates: ll },
+        })),
+      });
+    }
+
+    function updateOverlay() {
+      const fc = { type: 'FeatureCollection', features: [] };
+      for (const f of state.pending) {
+        fc.features.push({
+          type: 'Feature',
+          properties: { layer: f.layer },
+          geometry: f.geometry,
+        });
+      }
+      map.getSource('pte-pending')?.setData(fc);
+      $('pending-count').textContent = `(${state.pending.length})`;
+      $('exportBtn').disabled = state.busy || !state.archive || state.pending.length === 0;
+      renderPendingList();
+    }
+
+    function renderPendingList() {
+      const list = $('pending-list');
+      list.replaceChildren();
+      if (!state.pending.length) {
+        const empty = document.createElement('div');
+        empty.className = 'hint';
+        empty.textContent = 'No pending features.';
+        list.appendChild(empty);
+        return;
+      }
+      for (const f of state.pending) {
+        const row = document.createElement('div');
+        row.className = 'pending-item';
+        const info = document.createElement('div');
+        info.className = 'info';
+        const geom = f.geometry;
+        const nPts = geom.type === 'Point' ? 1
+          : geom.type === 'LineString' ? geom.coordinates.length
+            : geom.coordinates[0]?.length ?? 0;
+        const title = document.createElement('b');
+        title.textContent = `${f.layer} · ${geom.type}`;
+        const sub = document.createElement('span');
+        const props = Object.entries(f.properties).map(([k, v]) => `${k}=${JSON.stringify(v)}`).join(', ');
+        sub.textContent = `${nPts} pt${nPts === 1 ? '' : 's'} · z${f.zooms.join(',')} · ${props}`;
+        info.appendChild(title);
+        info.appendChild(sub);
+        const del = document.createElement('button');
+        del.type = 'button';
+        del.textContent = 'Delete';
+        del.addEventListener('click', () => {
+          state.pending = state.pending.filter((x) => x !== f);
+          updateOverlay();
+          setStatus('Removed pending feature.');
+        });
+        row.appendChild(info);
+        row.appendChild(del);
+        list.appendChild(row);
+      }
+    }
+
+    function parseZooms() {
+      if (!state.archive) throw new Error('load an archive first');
+      const h = state.archive.header;
+      const raw = $('zooms').value.trim();
+      const value = raw || String(h.maxZoom);
+      const zooms = [...new Set(value.split(/[\s,]+/).filter(Boolean).map((s) => Number(s)))];
+      if (!zooms.length || zooms.some((z) => !Number.isInteger(z) || z < h.minZoom || z > h.maxZoom)) {
+        throw new Error(`zooms must be integers in ${h.minZoom}–${h.maxZoom}`);
+      }
+      return zooms;
+    }
+
+    function parseProperties() {
+      let val;
+      try { val = JSON.parse($('props').value || '{}'); }
+      catch (e) { throw new Error(`invalid properties JSON: ${e.message}`); }
+      if (!val || typeof val !== 'object' || Array.isArray(val)) {
+        throw new Error('properties must be a JSON object');
+      }
+      return val;
+    }
+
+    function finishFeature() {
+      if (!state.archive) { setStatus('Load a PMTiles archive first.'); return; }
+      const pts = state.draftPoints;
+      const geomType = $('geom').value;
+      if (geomType === 'Point' && pts.length < 1) { setStatus('Click the map to place a point.'); return; }
+      if (geomType === 'LineString' && pts.length < 2) { setStatus('A LineString needs at least 2 points.'); return; }
+      if (geomType === 'Polygon' && pts.length < 3) { setStatus('A Polygon needs at least 3 points.'); return; }
+      let geometry;
+      if (geomType === 'Point') geometry = { type: 'Point', coordinates: pts[0] };
+      else if (geomType === 'LineString') geometry = { type: 'LineString', coordinates: pts.slice() };
+      else {
+        const ring = pts.slice();
+        ring.push(ring[0]);
+        geometry = { type: 'Polygon', coordinates: [ring] };
+      }
+      let properties, zooms;
+      try {
+        properties = parseProperties();
+        zooms = parseZooms();
+      } catch (e) { setStatus(e.message); return; }
+      const layer = $('layer').value || 'roads';
+      state.pending.push({
+        id: state.nextId++, layer, geometry, properties, zooms,
+      });
+      state.draftPoints = [];
+      setDrawing(false);
+      updateDraft();
+      updateOverlay();
+      setStatus(`Added ${layer} ${geomType} to pending edits.`);
+    }
+
+    async function loadArchiveBytes(bytes, name) {
+      setStatus('Parsing archive…');
+      const archive = await parsePmtiles(bytes);
+      state.bytes = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
+      state.archive = archive;
+      state.name = name || 'archive.pmtiles';
+      state.pending = [];
+      state.draftPoints = [];
+      setDrawing(false);
+      updateDraft();
+      populateLayers();
+      // Default zoom to the archive's native max zoom (campus overzooms z15).
+      $('zooms').value = String(archive.header.maxZoom);
+      refreshArchiveInfo();
+      updateOverlay();
+      scheduleSnapGraph(archive);
+      setStatus(`Loaded ${state.name}: ${archive.entries.length.toLocaleString()} entries, zoom ${archive.header.minZoom}–${archive.header.maxZoom}.`);
+    }
+
+    async function loadServerArchive() {
+      if (state.busy) return;
+      state.busy = true;
+      $('loadServer').disabled = true;
+      updateOverlay();
+      try {
+        setStatus('Fetching ./scak.pmtiles …');
+        const res = await fetch('./scak.pmtiles');
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const bytes = new Uint8Array(await res.arrayBuffer());
+        await loadArchiveBytes(bytes, 'scak.pmtiles');
+      } finally {
+        state.busy = false;
+        $('loadServer').disabled = false;
+        updateOverlay();
+      }
+    }
+
+    async function loadFile(file) {
+      if (!file) return;
+      if (state.busy) return;
+      state.busy = true;
+      updateOverlay();
+      try {
+        const bytes = new Uint8Array(await file.arrayBuffer());
+        await loadArchiveBytes(bytes, file.name);
+      } finally {
+        state.busy = false;
+        updateOverlay();
+      }
+    }
+
+    async function exportArchive() {
+      if (state.busy || !state.archive || !state.pending.length) return;
+      state.busy = true;
+      updateOverlay();
+      const edits = state.pending.map(({ layer, geometry, properties, zooms }) => ({
+        layer, geometry, properties, zooms,
+      }));
+      try {
+        setStatus(`Patching ${edits.length} feature${edits.length === 1 ? '' : 's'}…`);
+        const result = await patchPmtiles(state.bytes, edits);
+        const base = state.name.replace(/\.pmtiles$/i, '');
+        const outName = `${base}.edited.pmtiles`;
+        const blob = new Blob([result.bytes], { type: 'application/octet-stream' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = outName;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 4000);
+        const stats = result.stats;
+        // Keep editing from the newly patched archive so a second export does
+        // not duplicate the features already written.
+        state.bytes = result.bytes;
+        state.archive = await parsePmtiles(result.bytes);
+        state.pending = [];
+        populateLayers();
+        refreshArchiveInfo();
+        updateOverlay();
+        scheduleSnapGraph(state.archive);
+        const delta = stats.bytesAfter - stats.bytesBefore;
+        setStatus(`Downloaded ${outName}: modified ${stats.tilesModified} tile${stats.tilesModified === 1 ? '' : 's'} ` +
+          `(+${stats.tilesAdded} new), ${delta >= 0 ? '+' : ''}${delta.toLocaleString()} bytes. ` +
+          `Replace the served archive with this file, then re-run gen-osm.mjs if routing should use the new paths.`);
+      } finally {
+        state.busy = false;
+        updateOverlay();
+      }
+    }
+
+    // --- UI wiring ---------------------------------------------------------
+    $('drop').addEventListener('click', () => $('file').click());
+    $('file').addEventListener('change', (e) => {
+      const f = e.target.files?.[0];
+      if (f) loadFile(f);
+      e.target.value = '';
+    });
+    for (const ev of ['dragenter', 'dragover']) {
+      $('drop').addEventListener(ev, (e) => { e.preventDefault(); $('drop').classList.add('over'); });
+    }
+    for (const ev of ['dragleave', 'drop']) {
+      $('drop').addEventListener(ev, (e) => { e.preventDefault(); $('drop').classList.remove('over'); });
+    }
+    $('drop').addEventListener('drop', (e) => {
+      const f = e.dataTransfer?.files?.[0];
+      if (f) loadFile(f);
+    });
+    $('loadServer').addEventListener('click', loadServerArchive);
+    $('preset').addEventListener('click', applyCrosswalkPreset);
+    $('layer').addEventListener('change', refreshLayerFields);
+    $('snapRadius').addEventListener('input', updateSnapInfo);
+    $('geom').addEventListener('change', () => {
+      // Changing geometry type starts a fresh draft.
+      state.draftPoints = [];
+      updateDraft();
+    });
+    $('drawBtn').addEventListener('click', () => setDrawing(!state.drawing));
+    $('finishBtn').addEventListener('click', finishFeature);
+    $('undoBtn').addEventListener('click', () => {
+      state.draftPoints.pop();
+      updateDraft();
+    });
+    $('clearBtn').addEventListener('click', () => {
+      state.draftPoints = [];
+      updateDraft();
+    });
+    $('exportBtn').addEventListener('click', exportArchive);
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && state.drawing) setDrawing(false);
+      if (e.key === 'Enter' && state.drawing && e.target.tagName !== 'TEXTAREA') {
+        e.preventDefault();
+        finishFeature();
+      }
+    });
+
+    setStatus('Load a PMTiles archive (or use Load ./scak.pmtiles) to begin.');
+  </script>
+</body>
+</html>

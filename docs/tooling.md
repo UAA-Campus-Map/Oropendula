@@ -102,10 +102,12 @@ yet cover the v2 `sameFloor` block / `appendSameFloor`.
 
 ### `gen-osm.mjs`
 Precomputes the walkable OSM road network for the campus into `osm-paths.json`,
-so the app does not re-decode the PMTiles archive on every load. Re-run whenever
-the building set (and therefore the campus bbox) changes, then ship
-`osm-paths.json`. The app falls back to a live decode when the cache is missing
-or does not cover the bbox.
+so the app does not re-decode the PMTiles archive on every load. It reads the
+local `src/scak.pmtiles` archive (via `pmtiles-edit.mjs`), so patch edits and
+building/bbox changes both land in the generated cache. Re-run whenever the
+building set/campus bbox or the archive changes, then ship `osm-paths.json`.
+The app falls back to a live decode when the cache is missing or does not cover
+the bbox.
 
 ### `gen-portals.mjs`
 Populates the portal cache **inside `buildings-config.json`** using

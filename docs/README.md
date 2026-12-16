@@ -34,6 +34,7 @@ The runtime pipeline runs **sensors → motion → locate → arbiter → app**:
 | 3 | [campus.md](campus.md) | `campus.mjs` | portals, doors, skybridges, the outdoor graph, and the tiered router |
 | 4 | [osm.md](osm.md) | `osm.mjs` | OpenStreetMap roads → the same shape format, for outdoor legs |
 | 5 | [pmtiles-node.md](pmtiles-node.md) | `pmtiles-node.mjs` | dependency-free PMTiles reader for the tests |
+| 5a | [pmtiles-editor.md](pmtiles-editor.md) | `pmtiles-edit.mjs` + `pmtiles-editor.html` | PMTiles v3 read/patch/write map editor (add crosswalks/paths) |
 | 6 | [motion.md](motion.md) | `motion.mjs` | step detection, compass/gyro fusion heading, step-length model, sensor wiring |
 | 6a | [magnetometer.md](magnetometer.md) | `magnetometer.mjs` | magnetic disturbance detection, hard/soft-iron fit, tilt heading |
 | 6b | [doorways.md](doorways.md) | `doorways.mjs` | DOOR-leaf clustering, wall-aligned barriers, crossing tests |
@@ -46,7 +47,7 @@ The runtime pipeline runs **sensors → motion → locate → arbiter → app**:
 | 10 | [align.md](align.md) | `align.mjs` | rigid floor alignment for the import tool |
 | 10a | [floors.md](floors.md) | `floors.mjs` | basement ordering, labels and 3D levels |
 | 11 | [tooling.md](tooling.md) | workers + scripts | `gen-osm`, `gen-navgraphs`, `gen-portals`, `gen-floor-catalog`, `navgraph-worker`, `navgraph-bundle-worker`, `navgraph-bundle-runtime`, `zip`, `basis-worker`, `smoke.mjs` |
-| 12 | [apps.md](apps.md) | HTML entry points | `app.html`, `index.html`, `import.html`, `import-v2.html`, `import-progress.html`, `floorjson.html`, `places.html`, `locate-test.html`, `watershed.html` |
+| 12 | [apps.md](apps.md) | HTML entry points | `app.html`, `index.html`, `import.html`, `import-v2.html`, `import-progress.html`, `floorjson.html`, `places.html`, `pmtiles-editor.html`, `locate-test.html`, `watershed.html` |
 | 12a | [floorjson.md](floorjson.md) | `floorjson.html` | floor JSON viewer + size-reduction export (unused fields/layer whitelist) |
 | 13 | [places.md](places.md) | `places.mjs` | place nicknames in search, favorites storage, form voting (minimal-nav hides Save/vote UI) |
 

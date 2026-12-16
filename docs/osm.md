@@ -42,9 +42,15 @@ road is free.
 - MVT tiles use a 4096-square local grid (`TILE_EXTENT`); `tilePixelToLL`
   converts local pixels to lon/lat.
 - `gen-osm.mjs` precomputes this at build time into `osm-paths.json` so the app
-  does not pay the fetch+decode cost per load; the app falls back to live decode
-  when the cache is missing or does not cover the campus bbox. The bbox includes
-  each floor's `wallBBox` as well as portals/exits, matching the import tool.
+  does not pay the fetch+decode cost per load; it reads the local
+  `src/scak.pmtiles` archive directly (not the root site copy), so branch
+  archives/patched crosswalks are reflected without a separate upload. The app
+  falls back to live decode when the cache is missing or does not cover the
+  campus bbox. The bbox includes each floor's `wallBBox` as well as
+  portals/exits, matching the import tool.
+- The import tools use relative `./scak.pmtiles` / `./osm-paths.json` URLs, so
+  a branch hosted under `/minimal-nav/` regenerates from that branch's archive
+  and checks its own cache.
 - Malformed MVT tiles are skipped and counted in `stats.badTiles`; one bad tile
   does not stop the campus decode.
 - The import tools’ **Download osm-paths.json** builds the bbox from the union of
@@ -55,7 +61,9 @@ road is free.
   deploy ZIP.
 - Tiles overlap at their edges (buffer), so stitching can create duplicate/short
   ways; `campus.mjs` drops the ones that cut through buildings or are trivially
-  short.
+  short. New edited paths must start/end on an existing graph node to connect to
+  the outdoor network; the `pmtiles-editor.html` tool snaps drawn endpoints to
+  the nearest path node so no edge splitting is needed.
 
 ## See also
 

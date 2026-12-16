@@ -32,3 +32,4 @@ the browser library serves.
 
 - [`osm.md`](osm.md) — the browser-side tile decode and shape translation.
 - [`tooling.md`](tooling.md) — how the tests use it.
+- [`pmtiles-editor.md`](pmtiles-editor.md) — browser editor + `pmtiles-edit.mjs` writer for patching features into the archive.
