@@ -1840,6 +1840,7 @@
         splash.classList.add('hide');
         setTimeout(function () { splash.remove(); }, 600);
       }
+      window.__hideSplash = hide;
       if (status && !window.MutationObserver) { setTimeout(hide, 4000); return; }
       if (status) {
         reflect();
@@ -1883,7 +1884,8 @@
     import { decodeBundle } from './navgraph-codec.mjs';
     import { gunzipBytes } from './navgraph-codec-io.mjs';
     import { makeBundleGraph } from './navgraph-bundle-runtime.mjs';
-    import { extractPortals, portalsFromCache, buildCampusRouter } from './campus.mjs';
+    import { extractPortals, portalsFromCache, buildCampusRouter,
+             extractCampusRouterInput, rehydrateCampusRouter } from './campus.mjs';
     import { navGraphInputs, graphInputHash } from './navgraph-source.mjs';
     import { doorwaysFromShapes } from './doorways.mjs';
     import { floorRank, floorLabelOf, floorLevelOf } from './floors.mjs';
@@ -1925,8 +1927,108 @@
       maxPitch: 75,
     });
 
+    // --- programmatic camera moves ------------------------------------------
+    // MapLibre starts every flyTo/fitBounds with stop(), which resets the
+    // interaction handlers - but a drag that is still physically going on
+    // re-asserts itself on the next pointer/touch move and cancels the move.
+    // So before a scripted pan we disable the map's interaction handlers and
+    // re-enable whichever ones were on once the camera settles.
+    const MAP_HANDLERS = () => [
+      map.dragPan, map.touchZoomRotate, map.scrollZoom,
+      map.doubleClickZoom, map.boxZoom, map.keyboard, map.dragRotate,
+    ].filter(Boolean);
+
+    function suspendMapGesturesFor(moveFn, fallbackMs = 3000) {
+      const handlers = MAP_HANDLERS();
+      const wasOn = handlers.map((h) => [h, h.isEnabled ? h.isEnabled() : true]);
+      for (const [h] of wasOn) { try { h.disable?.(); } catch (e) { /* ignore */ } }
+      // A drag still in progress has velocity entries buffered in MapLibre's
+      // inertia tracker; the flyTo's own stop() consumes them and launches an
+      // inertia ease that immediately fights the fly. Drop the buffer.
+      try { map._handlers?._inertia?.clear?.(); } catch (e) { /* ignore */ }
+      let resumed = false;
+      let timer = null;
+      const resume = () => {
+        if (resumed) return;
+        resumed = true;
+        if (timer) clearTimeout(timer);
+        map.off('moveend', onMoveEnd);
+        for (const [h, on] of wasOn) if (on) { try { h.enable?.(); } catch (e) { /* ignore */ } }
+      };
+      const onMoveEnd = () => resume();
+      try {
+        moveFn();
+      } catch (e) {
+        resume();
+        throw e;
+      }
+      // IMPORTANT: subscribe only AFTER moveFn(). flyTo/fitBounds call stop()
+      // first, and stop() fires a synchronous 'moveend' when a gesture was in
+      // progress - subscribing before the call would treat that stale event as
+      // the end of the move we just started, resume the gestures immediately,
+      // and let the still-active drag cancel the fly.
+      // A move that completed synchronously (jumpTo / reduced motion) leaves
+      // isMoving() false - resume now; otherwise wait for the real moveend.
+      if (!map.isMoving?.()) { resume(); return; }
+      map.on('moveend', onMoveEnd);
+      timer = setTimeout(resume, fallbackMs);
+    }
+
     // State
     let campusRouter = null;
+    // Off-thread router build: see startRouterBuild(). While it is pending,
+    // route/pin/search actions are queued (newest replaces older) and the
+    // status chip shows "Loading...".
+    let routerPromise = null;
+    let routerGen = 0;
+    let pendingAction = null;
+
+    /** Queue an action to run once the router exists (newest request wins). */
+    function deferUntilRouter(action) {
+      pendingAction = action;
+      setStatus('Loading...', 120000);
+    }
+
+    /** Build the campus router in a worker; rehydrate its index on the main
+     *  thread. Falls back to the synchronous build when the worker fails. */
+    function startRouterBuild() {
+      if (routerPromise) return routerPromise;
+      const gen = ++routerGen;
+      routerPromise = (async () => {
+        let built = null;
+        try {
+          const input = extractCampusRouterInput(buildings, osmShapes, ignorePortals);
+          const result = await new Promise((resolve, reject) => {
+            let worker;
+            try { worker = new Worker('./campus-router-worker.mjs', { type: 'module' }); }
+            catch (e) { reject(e); return; }
+            const id = 1;
+            worker.onmessage = (e) => {
+              if (e.data && e.data.id === id) { worker.terminate(); resolve(e.data); }
+            };
+            worker.onerror = () => { worker.terminate(); reject(new Error('router worker error')); };
+            try { worker.postMessage({ id, input }); }
+            catch (e) { worker.terminate(); reject(e); }
+          });
+          if (result.fallback) throw new Error('no precomputed same-floor matrix');
+          if (result.error) throw new Error(result.error);
+          built = rehydrateCampusRouter(result.index, buildings);
+        } catch (err) {
+          console.warn('campus router worker failed; building on main thread:', err);
+          built = buildCampusRouter(buildings, osmShapes, ignorePortals);
+        }
+        // A newer rebuild (e.g. portal-ignore change) superseded this one.
+        if (gen !== routerGen) return null;
+        campusRouter = built;
+        window.campusRouter = campusRouter;
+        const act = pendingAction;
+        pendingAction = null;
+        if (act) act();
+        else if (statusText.textContent === 'Loading...') statusText.textContent = 'Ready';
+        return campusRouter;
+      })();
+      return routerPromise;
+    }
     let buildings = [];
     let osmShapes = null;           // outdoor path shapes, reused to rebuild the router
     let ignorePortals = 'both';     // advanced-panel portal preference
@@ -2380,10 +2482,10 @@
       const v = document.getElementById('portal-ignore-select').value;
       ignorePortals = v === 'stairs' ? 'elevator' : v === 'elevator' ? 'stairs' : null;
       if (!buildings.length) return;             // still loading; build uses it
-      campusRouter = buildCampusRouter(buildings, osmShapes, ignorePortals);
-      window.campusRouter = campusRouter;
+      campusRouter = null;
+      routerPromise = null;                      // force a fresh build
       lastReroute = null;                        // re-plan the live route now
-      rerouteFromEstimate();
+      startRouterBuild().then(() => rerouteFromEstimate());
     });
 
     // Progress shown in the bar at the bottom of the modal, per screen.
@@ -3122,9 +3224,9 @@
       const lvl = floorLevels.indexOf(hit.floor.floorId) + 1;
       if (lvl > 0) setFloor(lvl);
       showRoute(target.route);
-      map.fitBounds(routeBounds(target.route), {
+      suspendMapGesturesFor(() => map.fitBounds(routeBounds(target.route), {
         padding: { top: 130, bottom: 180, left: 60, right: 60 }, duration: 800,
-      });
+      }));
 
       document.getElementById('cal-target-room').textContent = `${target.text}`;
       document.getElementById('cal-start-door').textContent =
@@ -3141,9 +3243,9 @@
     /** Bounds of a route's polylines, for framing the walk. */
     function frameRouteThenOrigin(route) {
       if (!route) return;
-      map.fitBounds(routeBounds(route), {
+      suspendMapGesturesFor(() => map.fitBounds(routeBounds(route), {
         padding: { top: 130, bottom: 180, left: 60, right: 60 }, duration: 800,
-      });
+      }));
     }
 
     function routeBounds(route) {
@@ -4171,7 +4273,7 @@
         const lvl = floorLevels.indexOf(step.floorId) + 1;
         if (lvl > 0) setFloor(lvl);
       }
-      map.flyTo({ center: step.ll, zoom: Math.max(map.getZoom(), 19), duration: 650 });
+      suspendMapGesturesFor(() => map.flyTo({ center: step.ll, zoom: Math.max(map.getZoom(), 19), duration: 650 }));
       // Collapse the card on phones so the location is actually visible.
       const card = document.getElementById('route-card');
       const toggle = document.getElementById('route-toggle');
@@ -4257,7 +4359,7 @@
       if (routeSteps) routeSteps.replaceChildren();
       updateFavUI();
       if (routeCard) routeCard.hidden = false;
-      map.flyTo({ center: room.ll, zoom: Math.max(map.getZoom(), 18), duration: 700 });
+      suspendMapGesturesFor(() => map.flyTo({ center: room.ll, zoom: Math.max(map.getZoom(), 18), duration: 700 }));
       setStatus(`Destination: ${dest?.name ?? ''} — set a Start Location to route`, 6000);
     }
 
@@ -4393,7 +4495,7 @@
       if (resolved.error) { setRoomPinError(resolved.error); return; }
       if (!manualPdrAnchor(resolved.building, resolved.floor, resolved.ll)) return;
       closeRoomPin();
-      map.flyTo({center: resolved.ll, zoom: Math.max(map.getZoom(), 19), duration: 650});
+      suspendMapGesturesFor(() => map.flyTo({center: resolved.ll, zoom: Math.max(map.getZoom(), 19), duration: 650}));
       statusText.textContent = `PDR anchored outside ${resolved.room} (${resolved.building.sourceId ?? resolved.building.id} ${resolved.floor.floorId})`;
     }
 
@@ -4407,7 +4509,7 @@
 
     function runSearch() {
       const q = searchInput.value.trim();
-      if (!campusRouter) { statusText.textContent = 'Buildings still loading'; return; }
+      if (!campusRouter) { deferUntilRouter(() => runSearch()); return; }
       // Either Search button commits BOTH bars: a changed origin must not be
       // lost just because the user pressed the destination Search.
       applyTypedOrigin();
@@ -4640,7 +4742,7 @@
 
     /** "drop a pin": the next map tap becomes the start point. */
     function toggleOriginPin() {
-      if (!campusRouter) { statusText.textContent = 'Buildings still loading'; return; }
+      if (!campusRouter) { deferUntilRouter(() => toggleOriginPin()); return; }
       placingAnchor = false;                 // the tap modes are exclusive
       placingDestPin = false;
       destPinBtn.classList.remove('active');
@@ -4654,7 +4756,7 @@
 
     /** "Drop Pin" on the destination bar: the next map tap becomes B. */
     function toggleDestPin() {
-      if (!campusRouter) { statusText.textContent = 'Buildings still loading'; return; }
+      if (!campusRouter) { deferUntilRouter(() => toggleDestPin()); return; }
       placingAnchor = false;                 // the tap modes are exclusive
       placingOriginPin = false;
       anchorBtn.classList.remove('active');
@@ -4681,6 +4783,7 @@
       destinationRevealed = true;
       if (destinationMarker) destinationMarker.setLngLat(point.ll);
       else destinationMarker = new maplibregl.Marker().setLngLat(point.ll).addTo(map);
+      if (originPoint && !campusRouter) deferUntilRouter(() => setDestinationPin(point));
       const route = originPoint
         ? planRoute([originPoint.ll[0], originPoint.ll[1]], point.ll,
             { startFloor: originPoint.floorId, endFloor: point.floorId })
@@ -4694,13 +4797,13 @@
         // No origin yet: pin + card only, exactly like a searched destination.
         showDestinationCard({ ll: point.ll }, searchDest);
       }
-      map.flyTo({ center: point.ll, zoom: Math.max(map.getZoom(), 18), duration: 700 });
+      suspendMapGesturesFor(() => map.flyTo({ center: point.ll, zoom: Math.max(map.getZoom(), 18), duration: 700 }));
       searchInput.blur();
     }
 
     function submitOrigin() {
       const q = originInput.value.trim();
-      if (!campusRouter) { statusText.textContent = 'Buildings still loading'; return; }
+      if (!campusRouter) { deferUntilRouter(() => submitOrigin()); return; }
       if (!q) { statusText.textContent = 'Type an origin, or drop a pin on the map'; return; }
       hideOriginSuggestions();
       let resolved = null;
@@ -4724,7 +4827,7 @@
     }
 
     function renderOriginSuggestions() {
-      if (!campusRouter) return;
+      if (!buildings.length) return;
       const q = originInput.value.trim();
       if (!suggestQueryReady(q)) {
         originSuggestions = [];
@@ -4825,6 +4928,7 @@
       }
       // Routing: the selected floor is the origin's floor.
       selectFloorById(originPoint.floorId);
+      if (!campusRouter) { deferUntilRouter(() => routeTo(room, dest)); return; }
       const finish = (route) => {
         // The destination stands even when no path could be found: the pin,
         // the card and Share describe a place, not a successful route.
@@ -4879,7 +4983,7 @@
       lastDestHit = room;
       updateFavUI();
       renderRoute();                    // paints/positions the destination pin
-      map.flyTo({ center: room.ll, zoom: Math.max(map.getZoom(), 18), duration: 700 });
+      suspendMapGesturesFor(() => map.flyTo({ center: room.ll, zoom: Math.max(map.getZoom(), 18), duration: 700 }));
       setStatus(`Destination: ${split.building.sourceId ?? split.building.id} ${room.text}`, 8000);
       return true;
     }
@@ -6066,7 +6170,7 @@
 
       if (!didAutoCenter) {
         didAutoCenter = true;
-        map.flyTo({ center: [longitude, latitude], zoom: 18, duration: 1200 });
+        suspendMapGesturesFor(() => map.flyTo({ center: [longitude, latitude], zoom: 18, duration: 1200 }), 4000);
       }
 
       if (livePosMarker) {
@@ -6860,7 +6964,7 @@
     const currentFloorId = () => floorLevels[floorLevel - 1] ?? buildingGroundFloor();
 
     function buildingGroundFloor() {
-      return buildings[0]?.groundFloor;
+      return buildings[0]?.groundFloor ?? buildingsConfig[0]?.groundFloor;
     }
 
     function populateFloorPicker(buildingList) {
@@ -7235,8 +7339,11 @@
 
     function ensureFloorLayers(f) {
       if (f._layersAdded) return;
-      const before = map.getLayer('portals') ? 'portals'
-        : map.getLayer('navigation-route') ? 'navigation-route' : undefined;
+      // Keep wall/label layers below the route line and the portal markers.
+      // navigation-route may already exist (progressive boot creates it before
+      // any floor arrives), so prefer it over 'portals' as the anchor.
+      const before = map.getLayer('navigation-route') ? 'navigation-route'
+        : map.getLayer('portals') ? 'portals' : undefined;
       if (!map.getSource(f.wallSourceId)) {
         map.addSource(f.wallSourceId, { type: 'geojson', data: f.wallFC });
         map.addLayer({
@@ -7421,6 +7528,16 @@
 
     // Map load
     map.on('style.load', async () => {
+      // Go straight to the map: hide the splash now, set up the floor picker
+      // and portal layer from the config alone, and draw each floor's plan as
+      // soon as it finishes loading (progressive reveal).
+      window.__hideSplash?.();
+      createPortalLayer();
+      populateFloorPicker(buildingsConfig.map((c) => ({
+        id: c.id, groundFloor: c.groundFloor,
+        floors: (c.floors || []).map((f) => ({ floorId: f.floorId })),
+      })));
+      floorFilterState = { floorId: null, is3D: null };
       statusText.textContent = 'Loading buildings...';
       buildings = [];
       try {
@@ -7432,12 +7549,13 @@
         const totalFloors = buildingsConfig.reduce((n, c) => n + c.floors.length, 0);
         const osmPromise = bootOsmPromise;
 
-        let built = 0;
+        let built = 0, floorsLoaded = 0;
         let cachedFloors = 0, fallbackFloors = 0;
         for (const config of buildingsConfig) {
           try {
             const building = { id: config.id, groundFloor: config.groundFloor, floors: [],
                                sourceId: null, sourceName: null };
+            buildings.push(building);
             let bundleResult = null;
             if (bundlePrefetch.has(config)) {
               const bundlePromise = bundlePrefetch.get(config);
@@ -7474,30 +7592,37 @@
               building.sourceId ??= loaded.sourceId;
               building.sourceName ??= loaded.sourceName;
               building.floors.push(loaded);
+              floorsLoaded++;
+              // Draw this floor's plan right away if it is the selected level.
+              if (loaded.floorId === currentFloorId()) {
+                ensureFloorLayers(loaded);
+                if (map.getLayer(loaded.wallLayerId)) {
+                  map.setLayoutProperty(loaded.wallLayerId, 'visibility', is3D ? 'none' : 'visible');
+                }
+                if (map.getLayer(loaded.roomLayerId)) {
+                  map.setLayoutProperty(loaded.roomLayerId, 'visibility', is3D ? 'none' : 'visible');
+                }
+              }
             }
-            buildings.push(building);
           } catch (e) {
             console.warn(`Failed to load ${config.id}:`, e);
           }
         }
 
-        if (buildings.length === 0) {
+        if (floorsLoaded === 0) {
           statusText.textContent = 'No walls loaded';
           return;
         }
         console.log(`navGraph: ${cachedFloors} cached, ${fallbackFloors} built on device`);
 
         // 3. OSM shapes (started in parallel above; likely already resolved).
-        statusText.textContent = 'Building campus router...';
         osmShapes = await osmPromise;
 
-        campusRouter = buildCampusRouter(buildings, osmShapes, ignorePortals);
-        window.campusRouter = campusRouter;   // handy for console debugging
+        // Build the router off the main thread; boot continues while it runs.
+        startRouterBuild();
 
         places = await placesPromise;
         placeIndex = buildPlaceIndex(places, favorites);
-        createPortalLayer();
-        populateFloorPicker(buildings);
         buildStructure3D();                  // extruded walls + floor plates
         // Labels added before the 3D layers would sit underneath them.
         if (map.getLayer('portal-labels')) map.moveLayer('portal-labels');

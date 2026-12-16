@@ -833,15 +833,37 @@ export function buildObstacleIndex(llSegments, scale) {
  * @returns {{nodes, nodeCount, edgeCount, scale, snap, snapClear,
  *            segmentClear, dijkstraFrom, pathOf}|null}
  */
-export function buildOutdoorGraph(shapes, lat = 61.19, obstacleSegs = null,
-                                  bridgeM = OUTDOOR_BRIDGE_M) {
-  const scale = metresPerDeg(lat);
+/** Road layers/names whose crossing is penalised (see below). */
+const ROAD_CROSS_PENALTY_M = 600;
+// Internal campus ways that OSM draws as roads but that function as walkways.
+// Crossing these should not force a long skybridge detour. Case-insensitive.
+const ROAD_PENALTY_EXEMPT = new Set(['spirit way', 'seawolf drive']);
+function collectRoadSegs(shapes) {
+  const isPenalisedRoad = (s) => {
+    const isRoad = s.kind === 'major_road' ||
+      (s.kind === 'minor_road' && !!s.name);
+    if (!isRoad) return false;
+    return !ROAD_PENALTY_EXEMPT.has(String(s.name ?? '').trim().toLowerCase());
+  };
+  const roadSegs = [];
+  for (const s of shapes ?? []) {
+    if (!isPenalisedRoad(s)) continue;
+    for (const [a, b] of shapeSegments(s)) roadSegs.push([a, b]);
+  }
+  return roadSegs;
+}
+/** Shared node/edge helpers for an outdoor graph (build in the worker or on
+ *  the main thread). Mutates the given nodes/adj arrays via nodeOf/addEdge. */
+function outdoorCore(scale, nodes, adj, obstacles, roads) {
   const cellLon = OUTDOOR_SNAP_M / scale.lon, cellLat = OUTDOOR_SNAP_M / scale.lat;
   const key = ll => Math.round(ll[0] / cellLon) + ',' + Math.round(ll[1] / cellLat);
-
-  const nodes = [];              // [[lon,lat],...]
-  const index = new Map();       // cell key -> node index
-  const adj = [];                // per node: [[neighbour, metres],...]
+  const index = new Map();
+  for (let i = 0; i < nodes.length; i++) index.set(key(nodes[i]), i);
+  /** Metres-equivalent penalty for a segment crossing one or more roads. */
+  const roadPenaltyLL = (a, b) => roads
+    ? roads.crossings(a[0] * scale.lon, a[1] * scale.lat,
+                      b[0] * scale.lon, b[1] * scale.lat, 1.0) * ROAD_CROSS_PENALTY_M
+    : 0;
   const nodeOf = ll => {
     const k = key(ll);
     let i = index.get(k);
@@ -859,38 +881,23 @@ export function buildOutdoorGraph(shapes, lat = 61.19, obstacleSegs = null,
     adj[a].push([b, w]);
     adj[b].push([a, w]);
   };
+  return { key, nodeOf, addEdge, roadPenaltyLL };
+}
+
+/** Build the serialisable outdoor graph data (also used off-thread). */
+export function buildOutdoorData(shapes, lat = 61.19, obstacleSegs = null,
+                                 bridgeM = OUTDOOR_BRIDGE_M) {
+  const scale = metresPerDeg(lat);
+  const nodes = [];              // [[lon,lat],...]
+  const adj = [];                // per node: [[neighbour, metres],...]
 
   let edgeCount = 0;
   const obstacles = obstacleSegs?.length ? buildObstacleIndex(obstacleSegs, scale) : null;
 
-  // Roads are walkable too, but CROSSING a named road (Providence Dr, Piper
-  // St, Seawolf Dr, ...) is penalised heavily in route selection so an indoor
-  // or skybridge route wins wherever one exists. Following a road (parallel /
-  // collinear) is not a crossing and stays free. Reported time/distance still
-  // come from the real geometry, so ETAs stay honest.
-  const ROAD_CROSS_PENALTY_M = 600;
-  // Internal campus ways that OSM draws as roads but that function as
-  // walkways. Crossing these should not force a long skybridge detour.
-  // Case-insensitive; add names here if another internal way needs the same.
-  const ROAD_PENALTY_EXEMPT = new Set(['spirit way', 'seawolf drive']);
-  const isPenalisedRoad = (s) => {
-    const isRoad = s.kind === 'major_road' ||
-      (s.kind === 'minor_road' && !!s.name);
-    if (!isRoad) return false;
-    return !ROAD_PENALTY_EXEMPT.has(String(s.name ?? '').trim().toLowerCase());
-  };
-  const roadSegs = [];
-  for (const s of shapes) {
-    if (!isPenalisedRoad(s)) continue;
-    for (const [a, b] of shapeSegments(s)) roadSegs.push([a, b]);
-  }
+  const roadSegs = collectRoadSegs(shapes);
   const roads = roadSegs.length ? buildObstacleIndex(roadSegs, scale) : null;
-  /** Metres-equivalent penalty for a segment crossing one or more roads. */
-  const roadPenaltyLL = (a, b) => roads
-    ? roads.crossings(a[0] * scale.lon, a[1] * scale.lat,
-                      b[0] * scale.lon, b[1] * scale.lat, 1.0) * ROAD_CROSS_PENALTY_M
-    : 0;
-
+  const core = outdoorCore(scale, nodes, adj, obstacles, roads);
+  const { nodeOf, addEdge } = core;
   /** True when the straight run node a -> node b passes through a building. */
   const edgeBlocked = (a, b) => {
     if (!obstacles) return false;
@@ -936,6 +943,19 @@ export function buildOutdoorGraph(shapes, lat = 61.19, obstacleSegs = null,
     }
   }
 
+  return { nodes, adj, edgeCount, nodeCount: nodes.length, scale, roadSegs };
+}
+
+/** Rebuild an outdoor graph's query closures over serialised data. */
+export function rehydrateOutdoor(data, { obstacleSegs = null } = {}) {
+  if (!data) return null;
+  const scale = data.scale;
+  const nodes = data.nodes, adj = data.adj;
+  let edgeCount = data.edgeCount;
+  const obstacles = obstacleSegs?.length ? buildObstacleIndex(obstacleSegs, scale) : null;
+  const roads = data.roadSegs?.length ? buildObstacleIndex(data.roadSegs, scale) : null;
+  const core = outdoorCore(scale, nodes, adj, obstacles, roads);
+  const { nodeOf, addEdge, roadPenaltyLL } = core;
   /** Nearest graph node to a lon/lat point. Graphs here are small; scan. */
   const snap = ll => {
     let best = 0, bestD = Infinity;
@@ -1048,10 +1068,17 @@ export function buildOutdoorGraph(shapes, lat = 61.19, obstacleSegs = null,
   };
 
   return {
-    nodes, nodeCount: nodes.length, edgeCount, scale,
+    nodes, nodeCount: data.nodeCount ?? nodes.length, edgeCount, scale,
     snap, snapClear, segmentClear, dijkstraFrom, pathOf,
     roadPenaltyLL,
   };
+}
+
+/** Build the outdoor graph with its query closures (main-thread convenience). */
+export function buildOutdoorGraph(shapes, lat = 61.19, obstacleSegs = null,
+                                  bridgeM = OUTDOOR_BRIDGE_M) {
+  const data = buildOutdoorData(shapes, lat, obstacleSegs, bridgeM);
+  return rehydrateOutdoor(data, { obstacleSegs });
 }
 
 /**
@@ -1095,16 +1122,46 @@ function sameFloorMatrixFromBundle(floor, idxs, nodes, out) {
   if (!sf) return false;
   const sn = sf.n;
   if (!(sn >= 2) || sf.data.length !== (sn * (sn - 1)) / 2) return false;
-  // The bundle matrix rows must correspond 1:1 with this floor's macro nodes.
-  if (sn !== idxs.length) return false;
+  // The bundle matrix covers every macro node on the floor (doors, bridges and
+  // connector stops of BOTH kinds). When ignorePortals drops one connector kind
+  // the live macro-node list is a subset, so map each descriptor to its bundle
+  // row instead of requiring a 1:1 match.
+  // Doors/bridges have stable ids. Connector ids embed the combined connector
+  // index (`stairs-<building>-<i>-<floor>`), which shifts when ignorePortals
+  // drops the other connector kind, so match connectors by kind prefix + order.
+  const connKindOf = (id) => String(id ?? '').split('-')[0];
+  const rowOf = new Map();                    // kind|id -> row (doors/bridges)
+  const connRows = new Map();                 // connector kind prefix -> [rows]
   for (let a = 0; a < sn; a++) {
     const d = sf.descriptors[a];
-    const n = nodes[idxs[a]];
-    if (!d || d.kind !== n.kind || d.id !== n.id) return false;
+    if (!d) return false;
+    if (d.kind === 'connector') {
+      const k = connKindOf(d.id);
+      if (!connRows.has(k)) connRows.set(k, []);
+      connRows.get(k).push(a);
+    } else {
+      rowOf.set(`${d.kind}|${d.id ?? ''}`, a);
+    }
   }
-  for (let a = 0; a < sn; a++) {
-    for (let b = a + 1; b < sn; b++) {
-      const v = sf.data[(a * (2 * sn - a - 1)) / 2 + (b - a - 1)];
+  const rows = new Array(idxs.length);
+  const seenRows = new Set();
+  for (let k = 0; k < idxs.length; k++) {
+    const n = nodes[idxs[k]];
+    let row;
+    if (n.kind === 'connector') {
+      const list = connRows.get(connKindOf(n.id));
+      row = list?.shift();
+    } else {
+      row = rowOf.get(`${n.kind}|${n.id ?? ''}`);
+    }
+    if (row === undefined || seenRows.has(row)) return false;
+    seenRows.add(row);
+    rows[k] = row;
+  }
+  for (let a = 0; a < idxs.length; a++) {
+    for (let b = a + 1; b < idxs.length; b++) {
+      const lo = Math.min(rows[a], rows[b]), hi = Math.max(rows[a], rows[b]);
+      const v = sf.data[(lo * (2 * sn - lo - 1)) / 2 + (hi - lo - 1)];
       if (v === SAME_FLOOR_UNREACHABLE) continue;
       out.set(`${idxs[a]}:${idxs[b]}`, v / SAME_FLOOR_SCALE);
     }
@@ -1250,22 +1307,52 @@ export function computeSameFloorMatrices(buildings) {
   return out;
 }
 
-export function buildCampusRouter(buildings, outdoorShapes = null, ignorePortals = null) {
+/** Vertical travel time between two floors via one connector, seconds. */
+function verticalSeconds(connector, fromFloor, toFloor) {
+  const df = Math.abs(floorLevelOf(fromFloor) - floorLevelOf(toFloor));
+  if (df === 0) return 0;
+  return connector.kind === 'elevator'
+    ? ELEVATOR_WAIT_S + ELEVATOR_PER_FLOOR_S * df
+    : STAIRS_PER_FLOOR_S * df;
+}
+
+/**
+ * Plain, structured-clone-safe view of everything buildCampusRouterIndex needs.
+ */
+export function extractCampusRouterInput(buildings, outdoorShapes = null, ignorePortals = null) {
+  return {
+    buildings: buildings.map((b) => ({
+      id: b.id,
+      groundFloor: b.groundFloor,
+      floors: b.floors.map((f) => ({
+        floorId: f.floorId,
+        elevators: f.elevators ?? [],
+        stairs: f.stairs ?? [],
+        exits: f.exits ?? [],
+        skybridges: f.skybridges ?? [],
+        // Only ground-floor walls matter to the worker (the outdoor graph);
+        // the other floors' lines stay on the main thread (much smaller clone).
+        obstacleLines: floorLevelOf(f.floorId) === 1 ? (f.obstacleLines ?? []) : [],
+        sameFloor: f.sameFloor
+          ? { n: f.sameFloor.n, descriptors: f.sameFloor.descriptors,
+              data: f.sameFloor.data.slice() }
+          : null,
+      })),
+    })),
+    outdoorShapes: outdoorShapes ?? null,
+    ignorePortals,
+  };
+}
+
+/**
+ * Build the serialisable campus router index (worker-safe: plain data in/out).
+ * Returns {fallback:true} when a floor has no same-floor matrix.
+ */
+export function buildCampusRouterIndex(input) {
   const t0 = performance.now();
+  const { buildings, outdoorShapes = null, ignorePortals = null } = input || {};
   const { nodes, scale } = campusMacroNodes(buildings, ignorePortals);
   const N = nodes.length;
-  const portalKey = (n) => `${n.building.id}|${n.floor.floorId}|${n.kind}|${n.id ?? ''}`;
-  const interiorDoorKey = (b, f, d) => `${b.id}|${f.floorId}|door|interior-${d.id}`;
-  const interiorDoorsByFloor = new Map();
-  const interiorDoorByKey = new Map();
-  for (const b of buildings) {
-    for (const f of b.floors) {
-      const doors = f.doorways ?? [];
-      if (!doors.length) continue;
-      interiorDoorsByFloor.set(f, doors);
-      for (const d of doors) interiorDoorByKey.set(interiorDoorKey(b, f, d), {b, f, d});
-    }
-  }
   // Outdoor legs exist at ground level only. Using the building's configured
   // groundFloor was wrong for level-3-only structures: AS164 (Parrish Bridge)
   // is a skybridge landing with groundFloor "03", so its doors became outdoor
@@ -1278,17 +1365,6 @@ export function buildCampusRouter(buildings, outdoorShapes = null, ignorePortals
   // ships a precomputed matrix (floor.sameFloor) it is used directly; otherwise
   // one attach per node plus one Dijkstra per node computes it (the expensive
   // path, kept as the fallback for v1 bundles).
-  const nodeAttachByFloor = new Map();   // floor -> Map<nodeIndex, attach[]>
-  const nodeAttachOnFloor = (floor) => {
-    let m = nodeAttachByFloor.get(floor);
-    if (m) return m;
-    m = new Map();
-    for (let i = 0; i < N; i++) {
-      if (nodes[i].floor === floor) m.set(i, campusAttachPortal(floor.navGraph, nodes[i].ll));
-    }
-    nodeAttachByFloor.set(floor, m);
-    return m;
-  };
   const sameFloorSec = new Map();   // `${i}:${j}` (i<j) -> seconds
   {
     const byFloor = new Map();
@@ -1300,68 +1376,11 @@ export function buildCampusRouter(buildings, outdoorShapes = null, ignorePortals
     for (const [floor, idxs] of byFloor) {
       if (idxs.length < 2) continue;
       if (!sameFloorMatrixFromBundle(floor, idxs, nodes, sameFloorSec)) {
-        const g = floor.navGraph;
-        const att = nodeAttachOnFloor(floor);
-        for (let a = 0; a < idxs.length; a++) {
-          const i = idxs[a];
-          const ai = att.get(i);
-          if (!ai?.length) continue;
-          const run = g.dijkstraFromAttach(ai);
-          for (let b = a + 1; b < idxs.length; b++) {
-            const j = idxs[b];
-            const {dist} = g.distToAttach(run, att.get(j));
-            if (isFinite(dist)) sameFloorSec.set(`${i}:${j}`, dist / INDOOR_SPEED);
-          }
-        }
+        // No precomputed matrix and no navGraph off-thread: ask the caller to
+        // fall back to the synchronous main-thread build.
+        return { fallback: true };
       }
     }
-  }
-
-  // Barrier-aware attachments/matrices for routes with blocked interior doors.
-  // Cache per floor + barrier set; the common no-barrier path keeps using the
-  // precomputed nodeAttach/sameFloorSec above.
-  const barrierKey = (barriers) => barriers
-    .map(([a, b]) => `${a[0].toFixed(6)},${a[1].toFixed(6)}:${b[0].toFixed(6)},${b[1].toFixed(6)}`)
-    .join('|');
-  const attachCache = new Map();      // floor -> Map<key, Map<node, attachment>>
-  const matrixCache = new Map();      // floor -> Map<key, Map<"i:j", seconds>>
-  function nodeAttachFor(floor, barriers) {
-    if (!barriers.length) return null;
-    const key = barrierKey(barriers);
-    let byKey = attachCache.get(floor);
-    if (!byKey) attachCache.set(floor, byKey = new Map());
-    let cached = byKey.get(key);
-    if (cached) return cached;
-    cached = new Map();
-    for (let i = 0; i < N; i++) {
-      if (nodes[i].floor !== floor) continue;
-      const att = campusAttachPortal(floor.navGraph, nodes[i].ll, barriers);
-      if (att.length) cached.set(i, att);
-    }
-    byKey.set(key, cached);
-    return cached;
-  }
-  function sameFloorMatrix(floor, barriers) {
-    if (!barriers.length) return sameFloorSec;
-    const key = barrierKey(barriers);
-    let byKey = matrixCache.get(floor);
-    if (!byKey) matrixCache.set(floor, byKey = new Map());
-    let cached = byKey.get(key);
-    if (cached) return cached;
-    cached = new Map();
-    const att = nodeAttachFor(floor, barriers);
-    const g = floor.navGraph;
-    for (let i = 0; i < N; i++) {
-      if (nodes[i].floor !== floor || !att?.has(i)) continue;
-      const run = g.dijkstraFromAttach(att.get(i), { barriers });
-      for (let j = i + 1; j < N; j++) {
-        if (nodes[j].floor !== floor || !att?.has(j)) continue;
-        const {dist} = g.distToAttach(run, att.get(j));
-        if (isFinite(dist)) cached.set(`${i}:${j}`, dist / INDOOR_SPEED);
-      }
-    }
-    byKey.set(key, cached);
-    return cached;
   }
 
   // Outdoor network: one snap + one Dijkstra run per ground-floor door. Every
@@ -1373,9 +1392,10 @@ export function buildCampusRouter(buildings, outdoorShapes = null, ignorePortals
     const ground = b.floors.find(f => floorLevelOf(f.floorId) === 1);
     for (const seg of ground?.obstacleLines ?? []) obstacleSegs.push(seg);
   }
-  const outdoor = outdoorShapes?.length
-    ? buildOutdoorGraph(outdoorShapes, nodes[0]?.ll[1] ?? 61.19, obstacleSegs)
+  const outdoorData = outdoorShapes?.length
+    ? buildOutdoorData(outdoorShapes, nodes[0]?.ll[1] ?? 61.19, obstacleSegs)
     : null;
+  const outdoor = outdoorData ? rehydrateOutdoor(outdoorData, { obstacleSegs }) : null;
   /** Extra cost (metres-equivalent) for a polyline crossing named roads. */
   const roadPenaltyFor = (poly) => {
     if (!outdoor?.roadPenaltyLL || poly.length < 2) return 0;
@@ -1510,6 +1530,167 @@ export function buildCampusRouter(buildings, outdoorShapes = null, ignorePortals
     }
   }
 
+  const doorCount = nodes.reduce((a, n) => a + (n.kind === 'door' ? 1 : 0), 0);
+  const stats = {
+    buildings: buildings.length,
+    nodes: N,
+    exits: doorCount,
+    macroEdges: sameFloorEdges + verticalEdges + outdoorEdges + skybridgeEdges,
+    skybridgeEdges,
+    outdoor: outdoor
+      ? {nodes: outdoor.nodeCount, edges: outdoor.edgeCount,
+         networkEdges: outdoorNetworkEdges, sameBuildingEdges: sameFloorEdges}
+      : {nodes: 0, edges: 0, networkEdges: 0, sameBuildingEdges: sameFloorEdges},
+    buildMs: +(performance.now() - t0).toFixed(0),
+  };
+  return {
+    scale,
+    nodes: nodes.map((n) => ({
+      bId: n.building.id, floorId: n.floor.floorId, kind: n.kind, id: n.id ?? null,
+      ll: n.ll, to: n.to ?? null, toFloor: n.toFloor ?? null,
+    })),
+    macroAdj,
+    macroEdge: [...macroEdge],
+    sameFloorSec: [...sameFloorSec],
+    outdoor: outdoorData,
+    outdoorRuns: outdoorRuns.map((r) => (r ? {snap: r.snap, stubPenalty: r.stubPenalty} : null)),
+    stats,
+  };
+}
+/**
+ * Rebuild {route, buildingAt, stats} closures over a router index built by
+ * buildCampusRouterIndex() (usually in a worker), using the live buildings.
+ */
+export function rehydrateCampusRouter(index, buildings) {
+  const t0 = performance.now();
+  // buildingAt rejects floors by wall bbox; campusMacroNodes() used to set
+  // this as a side effect on the main thread, but it now runs on the worker's
+  // clone, so recompute it here from the live floors' obstacle lines.
+  for (const b of buildings) {
+    for (const f of b.floors) {
+      let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+      for (const [[sx0, sy0], [sx1, sy1]] of f.obstacleLines ?? []) {
+        x0 = Math.min(x0, sx0, sx1); x1 = Math.max(x1, sx0, sx1);
+        y0 = Math.min(y0, sy0, sy1); y1 = Math.max(y1, sy0, sy1);
+      }
+      f._bbox = isFinite(x0) ? {x0, y0, x1, y1} : null;
+    }
+  }
+  const bById = new Map(buildings.map((b) => [b.id, b]));
+  const nodes = index.nodes.map((n) => {
+    const building = bById.get(n.bId) ?? null;
+    const floor = building?.floors.find((f) => f.floorId === n.floorId) ?? null;
+    return { building, floor, ll: n.ll, kind: n.kind, id: n.id, to: n.to, toFloor: n.toFloor };
+  });
+  const N = nodes.length;
+  const scale = index.scale;
+  const portalKey = (n) => `${n.building.id}|${n.floor.floorId}|${n.kind}|${n.id ?? ''}`;
+  const interiorDoorKey = (b, f, d) => `${b.id}|${f.floorId}|door|interior-${d.id}`;
+  const interiorDoorsByFloor = new Map();
+  const interiorDoorByKey = new Map();
+  for (const b of buildings) {
+    for (const f of b.floors) {
+      const doors = f.doorways ?? [];
+      if (!doors.length) continue;
+      interiorDoorsByFloor.set(f, doors);
+      for (const d of doors) interiorDoorByKey.set(interiorDoorKey(b, f, d), {b, f, d});
+    }
+  }
+  // Outdoor legs exist at ground level only. Using the building's configured
+  // groundFloor was wrong for level-3-only structures: AS164 (Parrish Bridge)
+  // is a skybridge landing with groundFloor "03", so its doors became outdoor
+  // doors and a route stepped from an outdoor leg straight onto floor 03 with
+  // no vertical connector. Floor level 1 is the campus ground plane.
+  const atGround = n => floorLevelOf(n.floor.floorId) === 1;
+  const sameFloorLevel = (a, b) => floorLevelOf(a) === floorLevelOf(b);
+
+  // Lazy per-floor node attachments (needed by attachToFloor at query time).
+  const nodeAttachByFloor = new Map();   // floor -> Map<nodeIndex, attach[]>
+  const nodeAttachOnFloor = (floor) => {
+    let m = nodeAttachByFloor.get(floor);
+    if (m) return m;
+    m = new Map();
+    for (let i = 0; i < N; i++) {
+      if (nodes[i].floor === floor) m.set(i, campusAttachPortal(floor.navGraph, nodes[i].ll));
+    }
+    nodeAttachByFloor.set(floor, m);
+    return m;
+  };
+
+  // Barrier-aware attachments/matrices for routes with blocked interior doors.
+  // Cache per floor + barrier set; the common no-barrier path keeps using the
+  // precomputed nodeAttach/sameFloorSec above.
+  const barrierKey = (barriers) => barriers
+    .map(([a, b]) => `${a[0].toFixed(6)},${a[1].toFixed(6)}:${b[0].toFixed(6)},${b[1].toFixed(6)}`)
+    .join('|');
+  const attachCache = new Map();      // floor -> Map<key, Map<node, attachment>>
+  const matrixCache = new Map();      // floor -> Map<key, Map<"i:j", seconds>>
+  function nodeAttachFor(floor, barriers) {
+    if (!barriers.length) return null;
+    const key = barrierKey(barriers);
+    let byKey = attachCache.get(floor);
+    if (!byKey) attachCache.set(floor, byKey = new Map());
+    let cached = byKey.get(key);
+    if (cached) return cached;
+    cached = new Map();
+    for (let i = 0; i < N; i++) {
+      if (nodes[i].floor !== floor) continue;
+      const att = campusAttachPortal(floor.navGraph, nodes[i].ll, barriers);
+      if (att.length) cached.set(i, att);
+    }
+    byKey.set(key, cached);
+    return cached;
+  }
+  function sameFloorMatrix(floor, barriers) {
+    if (!barriers.length) return sameFloorSec;
+    const key = barrierKey(barriers);
+    let byKey = matrixCache.get(floor);
+    if (!byKey) matrixCache.set(floor, byKey = new Map());
+    let cached = byKey.get(key);
+    if (cached) return cached;
+    cached = new Map();
+    const att = nodeAttachFor(floor, barriers);
+    const g = floor.navGraph;
+    for (let i = 0; i < N; i++) {
+      if (nodes[i].floor !== floor || !att?.has(i)) continue;
+      const run = g.dijkstraFromAttach(att.get(i), { barriers });
+      for (let j = i + 1; j < N; j++) {
+        if (nodes[j].floor !== floor || !att?.has(j)) continue;
+        const {dist} = g.distToAttach(run, att.get(j));
+        if (isFinite(dist)) cached.set(`${i}:${j}`, dist / INDOOR_SPEED);
+      }
+    }
+    byKey.set(key, cached);
+    return cached;
+  }
+
+  // Outdoor graph: rebuild the query closures over the serialised data.
+  const obstacleSegs = [];
+  for (const b of buildings) {
+    const ground = b.floors.find(f => floorLevelOf(f.floorId) === 1);
+    for (const seg of ground?.obstacleLines ?? []) obstacleSegs.push(seg);
+  }
+  const outdoor = rehydrateOutdoor(index.outdoor, { obstacleSegs });
+  /** Extra cost (metres-equivalent) for a polyline crossing named roads. */
+  const roadPenaltyFor = (poly) => {
+    if (!outdoor?.roadPenaltyLL || poly.length < 2) return 0;
+    let p = 0;
+    for (let i = 1; i < poly.length; i++) p += outdoor.roadPenaltyLL(poly[i - 1], poly[i]);
+    return p;
+  };
+  const sameFloorSec = new Map(index.sameFloorSec);
+  const macroAdj = index.macroAdj;
+  const macroEdge = new Map(index.macroEdge);
+  // Door snaps from the index; per-door outdoor Dijkstra runs are rebuilt
+  // lazily on first use (far too big to ship in the index).
+  const outdoorRuns = (index.outdoorRuns ?? []).map((r) =>
+    r ? { snap: r.snap, stubPenalty: r.stubPenalty, run: null } : null);
+  const runOf = (r) => {
+    if (!r) return null;
+    if (!r.run) r.run = outdoor.dijkstraFrom(r.snap.node);
+    return r.run;
+  };
+
   // --- helpers -------------------------------------------------------------
 
   /** findPath with deterministic retry ring when a portal sits in a wall. */
@@ -1534,15 +1715,6 @@ export function buildCampusRouter(buildings, outdoorShapes = null, ignorePortals
       if (p) return [...p.slice(0, -1), b];
     }
     return null;
-  }
-
-  /** Vertical travel time between two floors via one connector, seconds. */
-  function verticalSeconds(connector, fromFloor, toFloor) {
-    const df = Math.abs(floorLevelOf(fromFloor) - floorLevelOf(toFloor));
-    if (df === 0) return 0;
-    return connector.kind === 'elevator'
-      ? ELEVATOR_WAIT_S + ELEVATOR_PER_FLOOR_S * df
-      : STAIRS_PER_FLOOR_S * df;
   }
 
   /**
@@ -1920,7 +2092,7 @@ export function buildCampusRouter(buildings, outdoorShapes = null, ignorePortals
         const ra = outdoorRuns[a], rb = outdoorRuns[b];
         let poly = [nodes[a].ll, nodes[b].ll];
         if (ra && rb) {
-          const p = outdoor.pathOf(ra.run, rb.snap.node);
+          const p = outdoor.pathOf(runOf(ra), rb.snap.node);
           if (p) poly = [nodes[a].ll, ...p, nodes[b].ll];
         }
         addOutdoorPoly(poly, b);
@@ -2003,18 +2175,35 @@ export function buildCampusRouter(buildings, outdoorShapes = null, ignorePortals
     };
   }
 
-  const doorCount = nodes.reduce((a, n) => a + (n.kind === 'door' ? 1 : 0), 0);
-  const stats = {
-    buildings: buildings.length,
-    nodes: N,
-    exits: doorCount,
-    macroEdges: sameFloorEdges + verticalEdges + outdoorEdges + skybridgeEdges,
-    skybridgeEdges,
-    outdoor: outdoor
-      ? {nodes: outdoor.nodeCount, edges: outdoor.edgeCount,
-         networkEdges: outdoorNetworkEdges, sameBuildingEdges: sameFloorEdges}
-      : {nodes: 0, edges: 0, networkEdges: 0, sameBuildingEdges: sameFloorEdges},
-    buildMs: +(performance.now() - t0).toFixed(0),
-  };
+  const stats = { ...index.stats, buildMs: +(performance.now() - t0).toFixed(0) };
   return {route, buildingAt, stats};
+}
+
+/** Synchronous campus router: index + rehydrate (API unchanged). When any
+ *  floor lacks a precomputed same-floor matrix (v1 bundles or synthetic test
+ *  buildings) the missing matrices are computed from the live navGraphs first,
+ *  exactly as the old in-process build did. */
+export function buildCampusRouter(buildings, outdoorShapes = null, ignorePortals = null) {
+  fillMissingSameFloor(buildings, ignorePortals);
+  const input = extractCampusRouterInput(buildings, outdoorShapes, ignorePortals);
+  const index = buildCampusRouterIndex(input);
+  return rehydrateCampusRouter(index, buildings);
+}
+
+/** Compute same-floor matrices for any floor missing one (in-place,
+ *  non-enumerable-safe: stored under f.sameFloor). Main-thread only (needs
+ *  navGraph). */
+export function fillMissingSameFloor(buildings, ignorePortals = null) {
+  const mats = computeSameFloorMatrices(buildings);
+  for (const [floor, m] of mats) {
+    if (floor.sameFloor) continue;
+    const sn = m.n;
+    const cells = sn * (sn - 1) / 2;
+    const data = new Uint16Array(cells).fill(SAME_FLOOR_UNREACHABLE);
+    for (const [a, b, sec] of m.edges) {
+      const v = Math.min(SAME_FLOOR_UNREACHABLE - 1, Math.max(1, Math.round(sec * SAME_FLOOR_SCALE)));
+      data[(a * (2 * sn - a - 1)) / 2 + (b - a - 1)] = v;
+    }
+    floor.sameFloor = { n: sn, descriptors: m.descriptors, data };
+  }
 }
