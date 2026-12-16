@@ -137,9 +137,10 @@ of re-prompting.
 In the full Navigator the calibration UI requests sensors when the user
 **chooses a calibration method**, not when the modal is merely opened. That
 keeps the request inside the method-choice tap, which is the user gesture iOS
-requires. On this branch `MINIMAL_NAV = true` hides the calibration method
-buttons and opens Advanced Settings directly; the modal/tour are not reachable
-from the minimal-nav UI.
+requires. On this branch the calibration UI and tour are removed from
+`app.html`; `motion.mjs` is not statically imported/preloaded and is loaded
+only via dynamic import if the dormant live-navigation `startMotion()` is
+called.
 
 ## Implementation notes / invariants
 

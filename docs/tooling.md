@@ -10,9 +10,11 @@ They exist to build data, move work off the main thread, or verify behaviour.
 ### `navgraph-worker.mjs`
 Runs the expensive, serializable half of `navgraph.mjs` off the render thread.
 Message protocol: `{ id, walls, doors }` in → `{ id, state }` out (the blocked
-raster buffer is **transferred**, not copied), or `{ id, error }`. The main thread rehydrates the query closures with
-`graphFromState(state)`. This is what keeps boot responsive while floors are
-rasterised (~0.1–1.2 s each on desktop).
+raster buffer is **transferred**, not copied), or `{ id, error }`. The main
+thread rehydrates the query closures with `graphFromState(state)`. This is what
+keeps boot responsive while floors are rasterised (~0.1–1.2 s each on desktop).
+`app.html` spawns it lazily only when a cached bundle is missing/stale, so a
+healthy bundle boot never creates the worker.
 
 ### `basis-worker.mjs`
 Test-only (`smoke.mjs`). Builds **one floor's basis** on a worker thread: parse

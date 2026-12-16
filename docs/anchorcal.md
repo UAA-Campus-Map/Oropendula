@@ -28,13 +28,13 @@ Samples are inverse-variance weighted with a 1.5 % systematic floor plus a 1 %
 per-leg `strideSigmaRel` floor. `stats()` requires the same ±6 % at 90 % gate
 as `autocal.mjs` **and** `minClaimSegments = 2`, `minClaimSteps = 20`,
 `minClaimM = 10`, early/late consistency, and confidence ≥ 0.9 before
-`calibrated`. The feature is off by default (`pdr-anchor-cal`), but on this
-branch the app's `live-nav-only` Walking model section containing the
-`anchor-cal-toggle` is hidden in minimal-nav; the key/code path remains for
-the full Navigator and programmatic use.
+`calibrated`. The feature is off by default (`pdr-anchor-cal`). On this branch
+the minimal-nav `app.html` no longer imports this module or initializes
+calibration state; the module and tests remain for the full Navigator and
+programmatic use.
 
 ## See also
 
 - [`autocal.md`](autocal.md) — the GPS counterpart.
 - [`motion.md`](motion.md) — cadence scaling.
-- [`apps.md`](apps.md) — the retained "Refine step length from my pins" toggle (hidden in minimal-nav).
+- [`apps.md`](apps.md) — minimal-nav app boot and removed calibration flow.

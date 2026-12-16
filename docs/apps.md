@@ -12,19 +12,21 @@ is retired). Basemap/style and PMTiles assets are served from the same domain.
 ## `app.html` — the minimal-nav "Navigator" frontend
 
 On the `minimal-nav` branch `app.html` is a **two-point route planner**, not
-the full live-navigation Navigator. `const MINIMAL_NAV = true` keeps the core
-routing/PDR/search modules and the retained live-navigation code in the
-bundle, but the GPS/PDR/compass controls, Follow, Room Pin, door blocking,
-calibration modal, first-load tour, heading-lock/particle debug controls and
-automatic prompts are hidden or disabled. The heading-field/snapper feature is
-removed from the codebase entirely. The visible UI is the A/B
-origin-destination workflow, place/room search, dropped pins, floor stepper,
-2D/3D view, route card, Route preference, Share and the branded splash
-(**Arctic Tern / Campus Navigation**). Presentation uses glass surfaces, CSS
-custom properties, light/dark via `prefers-color-scheme`, safe-area insets, and
-subtle haptics. `app.html` loads its config, style, PMTiles archive, worker and
-modules via **relative URLs**, so it can be hosted under a subpath such as
-`/minimal-nav/`.
+the full live-navigation Navigator. It keeps the core routing/search modules
+and dormant live-navigation implementations, but the GPS/PDR/compass controls,
+Follow, Room Pin, door blocking and their listeners are hidden/not wired up.
+The first-load tour and calibration workflow (height/GPS/indoor methods,
+autocal/anchorcal integration, stored step-length restoration and calibration
+modal) have been removed from `app.html`; only **Route preference** and
+**Show regions (debug)** live in the Advanced Settings modal. The
+heading-field/snapper feature is removed from the codebase entirely. The
+visible UI is the A/B origin-destination workflow, place/room search, dropped
+pins, floor stepper, 2D/3D view, route card, Route preference, Share and the
+branded splash (**Arctic Tern / Campus Navigation**). Presentation uses glass
+surfaces, CSS custom properties, light/dark via `prefers-color-scheme`,
+safe-area insets, and subtle haptics. `app.html` loads its config, style,
+PMTiles archive, worker and modules via **relative URLs**, so it can be hosted
+under a subpath such as `/minimal-nav/`.
 
 - **Route preview** is a top-anchored expandable card (`showRoute` →
   `routePreviewSteps`/`routeStepEl`) with a separate chevron toggle and a
@@ -59,11 +61,10 @@ modules via **relative URLs**, so it can be hosted under a subpath such as
   (`destinationRevealed` is legacy state, not a visibility gate). Tapping a
   route step still flies to it and switches floor.
 - **Route preference and Advanced Settings.** The settings cog opens the
-  **Advanced Settings** modal directly on its `advanced` screen; in this branch
-  only **Route preference** (`#portal-ignore-select`: both, stairs only, or
-  elevators only, which rebuilds the campus router) and **Show regions
-  (debug)** are visible. Calibration method buttons, heading/walking-model/
-  graph sections and other live-nav debug controls are `hidden`/`.live-nav-only`.
+  **Advanced Settings** modal, which contains only **Route preference**
+  (`#portal-ignore-select`: both, stairs only, or elevators only, which
+  rebuilds the campus router) and **Show regions (debug)**. Calibration/tour
+  UI and live-nav debug sections are no longer in the markup.
 - **Share Destination.** The Share button moves into the route header when a
   destination exists. Rooms get a `?code=<building><room>` link and use the Web
   Share API → Clipboard API → legacy textarea copy fallback, flashing “Link
@@ -79,12 +80,10 @@ modules via **relative URLs**, so it can be hosted under a subpath such as
   ESC label shifted east. Route colours use fixed level hues
   (`LEVEL_HUES`: red 1, orange 2, green 3, blue 4; basements dark slate); 3D
   draws a raised green origin pin block matching the 2D marker.
-- **First-load elements are retained but disabled.** `maybeStartTour()` and
-  `autoOpenCalibrationModal()` immediately return under `MINIMAL_NAV`, and the
-  live-navigation controls/calibration/heading/debug/Room-Pin/blocked-door UI
-  is hidden in markup (`hidden` / `.live-nav-only`). The implementations remain
-  for the full Navigator; see *Retained but disabled live-navigation code*
-  below.
+- **No first-load prompts.** The first-load tour and automatic calibration
+  modal are removed from `app.html`; boot finishes at `Ready` (or applies a
+  `?code=` room deep link) with no timers or prompts. See *Retained but
+  disabled live-navigation code* below.
 
 ### Room deep links
 
@@ -99,29 +98,14 @@ resolved room as `lastDestHit`, so **adding an origin later immediately plans a
 route without pressing Search again**; a cold load itself still plans no route.
 An unknown building/room shows a transient status message and leaves the
 normal UI. The splash hide regex also watches for those `destination` /
-`unknown building` / `not found` statuses. (Tour/calibration are globally
-disabled by `MINIMAL_NAV`, not only for deep links.)
+`unknown building` / `not found` statuses.
 
 ### Units
-Internal math is metric. The **UI shows Imperial**: `distanceText` (feet, miles
-past ¼ mile), `stepLenText` (inches), `speedText` (ft/s). The height estimator
-defaults to **ft·in** with a cm toggle, but the height/step calibration UI is
-hidden in minimal-nav.
-
-Route ETAs still honor a previously stored/calibrated step length and recent
-walking cadence when available (`applyPersonalWalkTime`); the scale is:
-
-```text
-reference speed = 0.72 m × 1.8 steps/s
-current speed   = stepModel.lengthFor(cadence) × cadence
-seconds        *= reference speed / current speed
-```
-
-Recent sensor cadence (last ~10 s) is used when present; otherwise the model's
-reference cadence. In minimal-nav there are no active sensor/calibration
-controls to produce fresh cadence, so this mainly affects stored step lengths.
-The router still chooses the route with its nominal speeds, so calibration
-changes reported time, not the path. Elevator/stairs time remains fixed.
+Internal math is metric. The **UI shows Imperial** for distances:
+`distanceText` (feet, miles past ¼ mile). Route ETAs use the router's fixed
+nominal walking speeds (indoor 1.3 m/s, outdoor 1.4 m/s); the minimal-nav app
+no longer restores or applies a calibrated step length or recent sensor
+cadence. Elevator/stairs time remains fixed.
 
 ### Floor ids
 
@@ -132,51 +116,26 @@ ground floor even when a building has a basement.
 
 ### Retained but disabled live-navigation code
 
-The full live-navigation Navigator UI remains in `app.html` and is active on
-`main`/full builds, but on this branch `MINIMAL_NAV = true` hides or disables
-it. The hidden controls include `#location-btn` (GPS), `#anchor-btn` (“I’m
-Here”), `#room-pin-btn`, `#block-door-btn`, `#follow-btn`, all three
-calibration-method buttons, and the `.live-nav-only` Advanced Settings
-sections (heading, walking model, graph, debug). `maybeStartTour()` and
-`autoOpenCalibrationModal()` return immediately. The underlying implementations
-still exist and are worth keeping documented for the full UI:
+The live-navigation implementations remain in `app.html` for reference but
+are not reachable in this branch: the hidden controls (`#location-btn`,
+`#anchor-btn`, `#room-pin-btn`, `#block-door-btn`, `#follow-btn`,
+`#room-pin-modal`, `#block-door-modal`) have no boot listeners attached, and
+no calibration/tour state or localStorage restoration runs at boot.
 
-- **Room pin.** The **Locate by room** flow accepts a bare room number or
-  `<building-code> <room>`, requires an exact unique room, derives the room's
-  door from watershed throats (narrow throats `<0.6 m` and rooms `<8 m²` are
-  rejected; multiple doors are refused), and places a manual PDR anchor 0.5 m
-  beyond the throat, falling back to the nearest walkable point if that line
-  hits a wall. When a floor cannot be watershed-segmented, it falls back to
-  routing from the label to 6 seeded-random same-floor rooms and taking the
-  majority first doorway crossed. Door-crossing tests use the tolerant
-  `geo.crossBarrier` + `geo.nearestApproach` rule (barrier line ±0.4 m or within
-  0.815 m, the 32 in ADA clear width); the same rule backs interior-door
-  detection. The implementation is still tested even though the button is
-  hidden in minimal-nav.
-- **Blocked doors/staircases.** The modal blocks the next exterior door,
-  interior door or staircase on the current route for the session and re-plans
-  through `campusRouter.route(..., {avoidPortals})`; interior doors are
-  wall-aligned barriers. The block set lasts until reload and has no unblock UI.
-  The button is hidden in minimal-nav.
-- **First-load tour and guided calibration.** The first-visit tour (Welcome →
-  How positioning works → calibration modal → Correcting your position →
-  interface spotlight → Summary), its Next-button cooldown, Back controls,
-  “Step n of m” counters, and localStorage `interface-tour` completion remain
-  implemented but never start in minimal-nav. Calibration still supports height
-  estimate, GPS auto-calibration (`autocal.mjs`) and a guided indoor walk
-  (start/end flags, `recordIndoorWalk` computing distance/steps); heading
-  calibration/trim still composes base bias + ±45° trim (the old corridor
-  snapper decay is gone with the heading field), and
-  sensor-permission-on-method-choice belongs to that hidden UI. The
-  capability-based `isDesktopDevice()` predicate still hides phone-only
-  controls on desktop, but with the tour and calibration prompts disabled this
-  has no first-run wizard effect in minimal-nav.
+- **Room pin.** `roompin.mjs` still contains the exact-room -> watershed
+  throat -> outside-point resolver and its tests; `app.html` imports it only
+  dynamically inside the dormant `submitRoomPin()` handler (no modulepreload).
+  The **Locate by room** button is `hidden` in minimal-nav.
+- **Blocked doors/staircases.** The dormant modal/helper code remains in
+  `app.html` (session `blockedPortals`, `avoidPortals` re-plan) but the
+  `#block-door-btn` listener is not attached.
 - **Live positioning/debug.** Live PDR/GPS estimates, skybridge floor
-  auto-switching, the accuracy radius/particle cloud and heading-lock debug
-  control remain in the retained code; they are not user-reachable in
-  minimal-nav. The **Show regions (debug)** toggle is the one debug control
-  still visible (see below). The heading-field overlay/snapper implementation
-  and `headingfield.mjs` have been removed.
+  auto-switching, accuracy radius/particle/heading debug logic remain as inert
+  code (`locator`/`motion` stay null; listeners removed). The **Show regions
+  (debug)** toggle is the one debug control visible. The heading-field
+  overlay/snapper implementation and `headingfield.mjs` have been removed.
+  `motion.mjs` is loaded via dynamic import only if the dormant live-navigation
+  `startMotion()` is ever called.
 
 ### Notable internals
 - **Debug region overlay:** Advanced Settings → **Show regions (debug)** paints
@@ -187,17 +146,21 @@ still exist and are worth keeping documented for the full UI:
   debug toggle still visible/reachable in minimal-nav.
 - **Retained live-nav debug controls:** Heading rotation lock (20 Hz bearing
   nudges, rotation gestures disabled while locked) and the particle cloud
-  remain implemented but their `.live-nav-only` controls are hidden in
-  minimal-nav. The live position accuracy radius (`location-radius`, clamped
-  0.75–80 m, from RMS spread / GPS accuracy), `positionSeeded` re-routing guard
-  and skybridge auto-floor switching also belong to that dormant
-  live-navigation path.
+  remain as inert code; their controls were removed from the minimal-nav modal
+  and no listeners/scene state are initialized at boot. The live position
+  accuracy radius (`location-radius`, clamped 0.75–80 m, from RMS spread / GPS
+  accuracy), `positionSeeded` re-routing guard and skybridge auto-floor
+  switching also belong to that dormant live-navigation path.
 - **Boot/loading and module preloads:** `app.html` preloads every statically
   imported local module with `<link rel="modulepreload">`; the list is manual,
-  so update it when the import graph changes. It no longer loads the Turf CDN
-  script — small geometry (accuracy discs, the 3D avatar disc, heading and
-  wall line features) is built with the local `discRing` helper and plain
-  GeoJSON Features. (`index.html` still uses Turf for its calibration walk.)
+  so update it when the import graph changes. `autocal.mjs`, `anchorcal.mjs`,
+  `roompin.mjs`, `osm.mjs`, `motion.mjs` and `magnetometer.mjs` are no longer
+  statically imported/preloaded; `osm.mjs` is dynamically imported only on an
+  OSM cache miss and `motion.mjs` only if dormant live-nav starts. It no longer
+  loads the Turf CDN script — small geometry (accuracy discs, the 3D avatar
+  disc, heading and wall line features) is built with the local `discRing`
+  helper and plain GeoJSON Features. (`index.html` still uses Turf for its
+  calibration walk.)
   The splash mirrors the live status line and hides when the status matches
   ready/fail/no walls/error/destination/unknown building/not found (or after
   its 20 s timeout). Floor loading yields in ~16 ms time slices
@@ -209,7 +172,11 @@ still exist and are worth keeping documented for the full UI:
   floor count. Each `floorPrefetch` entry is deleted as soon as its promise
   resolves, releasing the raw parsed floor JSON after `loadFloor()` extracts
   its data. The extruded 3D structure source/layers are built lazily by
-  `ensureStructure3D()` on the first 3D toggle, not during 2D boot. Minimal-nav
+  `ensureStructure3D()` on the first 3D toggle, not during 2D boot. Each
+  floor's wall `FeatureCollection` is built on demand (in `ensureFloorLayers`
+  or the fallback graph build), not for all 79 floors at boot; `labelFC` stays
+  eager. The fallback `navgraph-worker.mjs` is spawned lazily only when a
+  bundle is missing/stale; healthy bundle boots never create a worker. Minimal-nav
   `app.html` also does not instantiate `ensureLocator()`/the particle filter at
   boot; the retained live-position code stays inert (`locator` is null).
 - **Cached graphs:** boot fetches each building's `graphUrl` bundle in parallel,
@@ -235,8 +202,8 @@ still exist and are worth keeping documented for the full UI:
 ## `index.html` — the original demo
 
 The older desktop-friendly UI, sharing the core routing/PDR modules but **not**
-the app’s cached-bundle boot, place/favorites features, Room Pin, interior-door
-blocking or calibration modal. It retains the line-walk "Calibrate walking
+the app’s cached-bundle boot, place/favorites features, Room Pin or
+interior-door blocking. It retains the line-walk "Calibrate walking
 model" panel. `?dev=1` reveals the developer "Find Path" button; the particle cloud is the
 production position indicator and is shown regardless. Unlike `app.html` and
 `import-v2.html`, it still uses root-absolute module/asset URLs and CDN-hosted

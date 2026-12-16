@@ -24,14 +24,8 @@
   <link rel="modulepreload" href="./navgraph-source.mjs" />
   <link rel="modulepreload" href="./doorways.mjs" />
   <link rel="modulepreload" href="./floors.mjs" />
-  <link rel="modulepreload" href="./osm.mjs" />
   <link rel="modulepreload" href="./geo.mjs" />
-  <link rel="modulepreload" href="./motion.mjs" />
-  <link rel="modulepreload" href="./magnetometer.mjs" />
-  <link rel="modulepreload" href="./autocal.mjs" />
-  <link rel="modulepreload" href="./anchorcal.mjs" />
   <link rel="modulepreload" href="./places.mjs" />
-  <link rel="modulepreload" href="./roompin.mjs" />
   <link rel="modulepreload" href="./watershed.mjs" />
   <link rel="preload" as="fetch" href="./buildings-config.json" crossorigin />
   <link rel="preload" as="fetch" href="./osm-paths.json" crossorigin />
@@ -782,37 +776,6 @@
       padding: 4px 20px 18px;
     }
     .modal-lead { margin: 2px 0 16px; font-size: 15px; line-height: 1.45; color: var(--muted); }
-    .cal-screen { display: flex; flex-direction: column; gap: 10px; }
-    .cal-option {
-      display: flex;
-      align-items: center;
-      gap: 14px;
-      width: 100%;
-      padding: 15px 16px;
-      border: 1px solid var(--line);
-      border-radius: 16px;
-      background: color-mix(in srgb, var(--ink) 3%, transparent);
-      color: var(--ink);
-      font: inherit;
-      text-align: left;
-      cursor: pointer;
-      transition: border-color 0.15s, background 0.15s, transform 0.1s;
-    }
-    .cal-option:active { transform: scale(0.985); }
-    .cal-option:hover { border-color: color-mix(in srgb, var(--accent) 50%, var(--line)); }
-    .cal-option .opt-icon {
-      flex: none;
-      width: 40px;
-      height: 40px;
-      display: grid;
-      place-items: center;
-      border-radius: 12px;
-      background: color-mix(in srgb, var(--accent) 14%, transparent);
-      color: var(--accent);
-    }
-    .cal-option .opt-icon svg { width: 22px; height: 22px; }
-    .cal-option .opt-title { font-weight: 700; font-size: 15px; }
-    .cal-option .opt-sub { display: block; font-size: 12.5px; color: var(--muted); margin-top: 2px; }
     .cal-field { display: flex; flex-direction: column; gap: 6px; }
     .cal-input {
       width: 100%;
@@ -839,19 +802,6 @@
       font-weight: 600;
     }
     #portal-ignore-select:focus-visible { outline: 3px solid color-mix(in srgb, var(--accent) 45%, transparent); outline-offset: 2px; }
-    .cal-seg { display: inline-flex; flex: none; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
-    .cal-seg button {
-      padding: 0 14px;
-      min-height: 46px;
-      border: 0;
-      background: transparent;
-      color: var(--muted);
-      font: inherit;
-      font-weight: 700;
-      font-size: 13px;
-      cursor: pointer;
-    }
-    .cal-seg button.active { background: var(--accent); color: #fff; }
     .cal-error { color: #dc2626; font-size: 13px; margin: 0; }
     /* Toggle switch (anchor-based step refinement). */
     .switch-row {
@@ -891,85 +841,6 @@
     }
     .switch:checked { background: var(--accent); }
     .switch:checked::after { transform: translateX(20px); }
-    .cal-callout {
-      padding: 12px 14px;
-      border-radius: 14px;
-      font-size: 13px;
-      line-height: 1.5;
-      background: color-mix(in srgb, var(--accent) 10%, transparent);
-      border: 1px solid color-mix(in srgb, var(--accent) 24%, transparent);
-    }
-    .cal-target { font-weight: 700; }
-    .modal-progress {
-      flex: none;
-      padding: 12px 20px 16px;
-      border-top: 1px solid var(--line);
-      background: var(--surface-solid);
-    }
-    .progress-track { height: 6px; border-radius: 999px; background: var(--line); overflow: hidden; }
-    .progress-fill {
-      height: 100%;
-      width: 0%;
-      border-radius: 999px;
-      background: var(--accent);
-      transition: width 0.35s cubic-bezier(0.32, 0.72, 0, 1);
-    }
-    .progress-label { margin-top: 7px; font-size: 12px; font-weight: 600; color: var(--muted); }
-
-    /* Start/end flags for the guided indoor calibration walk. */
-    .cal-flag-marker { filter: drop-shadow(0 2px 3px rgba(15, 23, 42, 0.45)); pointer-events: none; }
-    .cal-flag-marker svg { display: block; }
-
-    /* ---- compact guided-walk bar (map stays visible) -------------------- */
-    #cal-guide {
-      position: absolute;
-      z-index: 25;
-      left: 50%;
-      transform: translateX(-50%);
-      bottom: calc(84px + var(--safe-b));
-      width: min(94vw, 460px);
-      background: var(--surface);
-      backdrop-filter: blur(18px) saturate(1.5);
-      -webkit-backdrop-filter: blur(18px) saturate(1.5);
-      border: 1px solid var(--line);
-      border-radius: 18px;
-      box-shadow: var(--shadow);
-      overflow: hidden;
-      animation: drop 0.28s cubic-bezier(0.32, 0.72, 0, 1);
-    }
-    .guide-progress { height: 4px; background: var(--line); }
-    .guide-progress > div {
-      height: 100%;
-      width: 0%;
-      background: var(--accent);
-      transition: width 0.35s cubic-bezier(0.32, 0.72, 0, 1);
-    }
-    .guide-body { display: flex; flex-direction: column; gap: 10px; padding: 12px 14px; }
-    .guide-text {
-      display: flex;
-      flex-direction: column;
-      gap: 2px;
-      width: 100%;
-      padding: 0;
-      border: 0;
-      background: transparent;
-      color: inherit;
-      font: inherit;
-      text-align: left;
-      cursor: pointer;
-    }
-    .guide-title { font-weight: 700; font-size: 15px; }
-    .guide-sub { font-size: 12.5px; color: var(--muted); }
-    .guide-actions { display: flex; align-items: center; gap: 12px; }
-    .guide-actions .cal-btn { flex: 1 1 auto; min-height: 46px; }
-    .guide-steps {
-      flex: none;
-      font-size: 13px;
-      font-weight: 700;
-      color: var(--muted);
-      font-variant-numeric: tabular-nums;
-    }
-
     .info-section {
       margin-top: 16px;
       padding: 14px 16px;
@@ -1006,9 +877,6 @@
       color: #fff;
       background: var(--accent);
     }
-    #cal-apply:disabled { opacity: 0.45; }
-    input[type="range"] { accent-color: var(--accent); height: 32px; }
-
     /* ---- desktop -------------------------------------------------------- */
     @media (min-width: 900px) {
       #topbar { max-width: 540px; }
@@ -1026,200 +894,7 @@
     @media (prefers-reduced-motion: reduce) {
       * { transition-duration: 0.01ms !important; }
     }
-    /* First-load interface tour */
-    #interface-tour {
-      position: fixed;
-      inset: 0;
-      z-index: 80;
-      pointer-events: auto;
-    }
-    #interface-tour[hidden] { display: none !important; }
-    #tour-spotlight {
-      position: fixed;
-      pointer-events: none;
-      border: 2px solid #60a5fa;
-      border-radius: 10px;
-      box-shadow: 0 0 0 9999px rgba(15, 23, 42, 0.62);
-      transition: top .18s ease, left .18s ease, width .18s ease, height .18s ease;
-    }
-    #tour-tip {
-      position: fixed;
-      width: min(300px, calc(100vw - 24px));
-      box-sizing: border-box;
-      padding: 14px 16px;
-      border-radius: 14px;
-      background: #ffffff;
-      color: #111827;
-      box-shadow: 0 16px 40px rgba(15, 23, 42, .28);
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-    }
-    #tour-count {
-      color: #64748b;
-      font-size: 11px;
-      font-weight: 700;
-      letter-spacing: .06em;
-      text-transform: uppercase;
-      margin-bottom: 6px;
-    }
-    #tour-text {
-      margin: 0 0 14px;
-      font-size: 15px;
-      font-weight: 700;
-      line-height: 1.35;
-    }
-    #tour-actions {
-      display: flex;
-      align-items: center;
-      justify-content: flex-end;
-      gap: 10px;
-    }
-    #tour-back {
-      margin-right: auto;
-      border: 1px solid #cbd5e1;
-      border-radius: 999px;
-      background: #f1f5f9;
-      color: #0f172a;
-      font: inherit;
-      font-size: 14px;
-      font-weight: 700;
-      padding: 8px 14px;
-      cursor: pointer;
-    }
-    #tour-back:focus-visible {
-      outline: 3px solid rgba(37, 99, 235, .35);
-      outline-offset: 2px;
-    }
-    #tour-next {
-      border: 0;
-      border-radius: 999px;
-      background: #2563eb;
-      color: #fff;
-      font: inherit;
-      font-size: 14px;
-      font-weight: 700;
-      padding: 9px 16px;
-      cursor: pointer;
-    }
-    #tour-next:focus-visible {
-      outline: 3px solid rgba(37, 99, 235, .35);
-      outline-offset: 2px;
-    }
-    /* Next button is greyed out (and inert) for the cooldown. */
-    #tour-next:disabled, #tour-page-next:disabled {
-      cursor: default;
-      color: #64748b;
-      background: #cbd5e1;
-    }
-
-    /* First-load tour pages (large modal) */
-    #tour-modal {
-      position: fixed;
-      inset: 0;
-      z-index: 90;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      padding: calc(18px + var(--safe-t)) 18px calc(18px + var(--safe-b));
-    }
-    #tour-modal[hidden] { display: none !important; }
-    #tour-modal .modal-panel { width: min(520px, 100%); max-height: min(90dvh, 760px); }
-    .tour-body { padding: 20px 24px; }
-    .tour-kicker {
-      margin-bottom: 8px;
-      color: var(--accent);
-      font-size: 11px;
-      font-weight: 800;
-      letter-spacing: .08em;
-      text-transform: uppercase;
-    }
-    .tour-panel h2 {
-      margin: 0 0 12px;
-      font-size: 25px;
-      line-height: 1.18;
-      letter-spacing: -.025em;
-    }
-    .tour-copy {
-      margin: 0;
-      color: var(--ink);
-      font-size: 16px;
-      line-height: 1.55;
-    }
-    .tour-copy strong { font-weight: 800; }
-    .tour-step-list {
-      display: flex;
-      flex-direction: column;
-      gap: 18px;
-      margin: 6px 0 0;
-      padding: 0;
-      list-style: none;
-    }
-    .tour-step-item {
-      display: flex;
-      align-items: flex-start;
-      gap: 14px;
-    }
-    .tour-step-num {
-      flex: none;
-      width: 34px;
-      height: 34px;
-      display: grid;
-      place-items: center;
-      border: 1px solid var(--accent);
-      border-radius: 50%;
-      color: var(--accent);
-      font-size: 14px;
-      font-weight: 800;
-      line-height: 1;
-    }
-    .tour-step-item strong {
-      display: block;
-      margin: 1px 0 4px;
-      font-size: 15px;
-      line-height: 1.3;
-    }
-    .tour-step-item span:last-child {
-      display: block;
-      color: var(--muted);
-      font-size: 13.5px;
-      line-height: 1.45;
-    }
-    .tour-footer {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 12px;
-      padding: 14px 24px 20px;
-      border-top: 1px solid var(--line);
-      background: var(--surface-solid);
-    }
-    .tour-page-count {
-      display: inline-block;
-      color: var(--muted);
-      font-size: 11px;
-      font-weight: 800;
-      letter-spacing: .06em;
-      text-transform: uppercase;
-      white-space: nowrap;
-    }
-    .tour-footer-actions {
-      display: flex;
-      align-items: center;
-      gap: 14px;
-      margin-left: auto;
-    }
-    .tour-footer .cal-btn { min-width: 132px; }
-    #tour-page-next { margin-left: auto; }
-    .cal-tour-count { display: block; margin-bottom: 6px; }
-    .cal-tour-count[hidden] { display: none !important; }
-    @media (max-width: 420px) {
-      .tour-body { padding: 18px 18px 16px; }
-      .tour-footer { flex-wrap: wrap; gap: 8px; padding: 12px 18px 16px; }
-      .tour-page-count { width: 100%; }
-      .tour-footer-actions { width: 100%; }
-      .tour-footer .cal-btn { min-width: 0; flex: 1 1 0; }
-      .tour-panel h2 { font-size: 22px; }
-      .tour-copy { font-size: 15px; }
-    }
+  </style>
   </style>
 
   <meta name="theme-color" content="#2563eb" />
@@ -1416,8 +1091,7 @@
     </button>
   </div>
 
-  <!-- Calibration modal: estimate from height, auto-calibrate outdoors from
-       GPS, or a guided indoor walk between two known room doors. -->
+  <!-- Advanced Settings modal: routing preference + debug region overlay. -->
   <div id="cal-modal" hidden>
     <div class="modal-backdrop" data-close></div>
     <div class="modal-panel" role="dialog" aria-modal="true" aria-labelledby="cal-modal-title">
@@ -1427,221 +1101,22 @@
       </div>
       <div class="modal-body">
         <p class="modal-lead" id="cal-lead">Route options</p>
-
-        <!-- Method chooser -->
-        <div class="cal-screen" data-screen="choose">
-          <button class="cal-option" data-method="height" hidden>
-            <span class="opt-icon" aria-hidden="true">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
-                   stroke-linecap="round" stroke-linejoin="round">
-                <circle cx="12" cy="5" r="2.4"/>
-                <path d="M12 8v7m0 0l-3 6m3-6l3 6M8 11h8"/>
-              </svg>
-            </span>
-            <span>
-              <span class="opt-title">Estimate from my height</span>
-              <span class="opt-sub">Quick estimate — no walking needed</span>
-            </span>
-          </button>
-          <button class="cal-option" data-method="gps" hidden>
-            <span class="opt-icon" aria-hidden="true">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
-                   stroke-linecap="round" stroke-linejoin="round">
-                <circle cx="12" cy="12" r="3.2"/>
-                <path d="M12 2v3m0 14v3M2 12h3m14 0h3"/>
-                <path d="M5.6 5.6A9 9 0 0 1 18.4 5.6M18.4 18.4A9 9 0 0 1 5.6 18.4"/>
-              </svg>
-            </span>
-            <span>
-              <span class="opt-title">Calibrate from GPS (outside)</span>
-              <span class="opt-sub">Most accurate — walk outdoors with GPS on</span>
-            </span>
-          </button>
-          <button class="cal-option" data-method="indoor" hidden>
-            <span class="opt-icon" aria-hidden="true">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
-                   stroke-linecap="round" stroke-linejoin="round">
-                <path d="M6 21V4a1 1 0 0 1 1-1h9a1 1 0 0 1 1 1v17"/>
-                <path d="M4 21h16M14 12h.01"/>
-              </svg>
-            </span>
-            <span>
-              <span class="opt-title">Calibrate indoors</span>
-              <span class="opt-sub">Guided — walk to a nearby room's door</span>
-            </span>
-          </button>
-          <button id="cal-advanced-btn" class="cal-btn" style="width:100%">Route preference</button>
-        </div>
-
-        <!-- Height -->
-        <div class="cal-screen" data-screen="height" hidden>
-          <div class="cal-field">
-            <span class="info-label">Your height</span>
-            <div style="display:flex;align-items:center;gap:10px">
-              <div class="cal-seg" id="cal-height-unit">
-                <button type="button" data-unit="ftin" class="active">ft·in</button>
-                <button type="button" data-unit="cm">cm</button>
-              </div>
-              <input id="cal-height-value" class="cal-input" type="number" inputmode="decimal"
-                     min="100" max="250" step="1" value="175" hidden />
-            </div>
-            <div id="cal-height-ftin" style="display:flex;align-items:center;gap:8px">
-              <input id="cal-height-ft" class="cal-input" type="number" inputmode="numeric"
-                     min="3" max="8" step="1" value="5" />
-              <span>ft</span>
-              <input id="cal-height-in" class="cal-input" type="number" inputmode="numeric"
-                     min="0" max="11" step="1" value="9" />
-              <span>in</span>
-            </div>
-          </div>
-          <div class="cal-callout">
-            Estimated step length: <span id="cal-height-result" class="cal-target">&mdash;</span>
-            <div style="margin-top:4px;color:var(--muted)">Average of 0.415 × height.</div>
-          </div>
-          <button id="cal-height-apply" class="cal-btn cal-primary" style="width:100%">Use this step length</button>
-        </div>
-
-        <!-- GPS -->
-        <div class="cal-screen" data-screen="gps" hidden>
-          <div class="cal-callout">
-            Go <strong>outside</strong>, tap start, then walk in a straight line for about
-            165 ft with GPS on. Turning around is fine — pause when you turn; each leg counts.
-          </div>
-          <button id="cal-gps-start" class="cal-btn cal-primary" style="width:100%">Turn on GPS &amp; start walking</button>
-          <div class="info-section">
-            <div id="autocal-status" class="info-value">Turn on GPS and walk</div>
-            <div class="cal-row"><span>GPS now</span><span id="autocal-gps" class="cal-val">&mdash;</span></div>
-            <div class="cal-row"><span>Current stretch</span><span id="autocal-stretch" class="cal-val">&mdash;</span></div>
-            <div class="cal-row"><span>Step length</span><span id="autocal-length" class="cal-val">&mdash;</span></div>
-            <div class="cal-row"><span>Confidence within &plusmn;6%</span><span id="autocal-conf" class="cal-val">&mdash;</span></div>
-            <div class="cal-row"><span>90% interval</span><span id="autocal-ci" class="cal-val">&mdash;</span></div>
-            <div class="cal-row"><span>Last leg</span><span id="autocal-lastleg" class="cal-val">&mdash;</span></div>
-            <div class="cal-row"><span>Speed / position</span><span id="autocal-mix" class="cal-val">&mdash;</span></div>
-            <div class="cal-row"><span>Data</span><span id="autocal-data" class="cal-val">&mdash;</span></div>
+        <div class="info-section">
+          <div class="info-label">Routing</div>
+          <div class="cal-row">
+            <span>Route preference</span>
+            <select id="portal-ignore-select" aria-label="Route preference">
+              <option value="both" selected>both</option>
+              <option value="stairs">Stairs only</option>
+              <option value="elevator">elevators only</option>
+            </select>
           </div>
         </div>
-
-        <!-- Indoor: identify the room -->
-        <div class="cal-screen" data-screen="indoor-room" hidden>
-          <div class="cal-callout">
-            Stand <strong>outside a doorway</strong> in the hallway, then tell us the room
-            you are standing beside. Room nameplates are mounted directly inside the
-            doorways of most buildings, and on the nameplate outside the door.
-          </div>
-          <div class="cal-field">
-            <span class="info-label">Room you're in</span>
-            <input id="cal-room-input" class="cal-input" type="text"
-                   placeholder="e.g. BMH 114A" autocomplete="off" />
-          </div>
-          <p id="cal-room-error" class="cal-error" hidden></p>
-          <button id="cal-room-find" class="cal-btn cal-primary" style="width:100%">Find my door</button>
-        </div>
-
-        <!-- Indoor: walk to the target door -->
-        <div class="cal-screen" data-screen="indoor-walk" hidden>
-          <div class="cal-callout">
-            Walk directly to the door of <span id="cal-target-room" class="cal-target">&mdash;</span>.
-            Press the button when you are standing at that door.
-          </div>
-          <div class="cal-row"><span>Start door</span><span id="cal-start-door" class="cal-val">&mdash;</span></div>
-          <div class="cal-row"><span>Distance</span><span id="cal-target-dist" class="cal-val">&mdash;</span></div>
-          <div class="cal-row"><span>Steps</span><span id="cal-step-count" class="cal-val">0</span></div>
-          <button id="cal-walk-btn" class="cal-btn cal-primary" style="width:100%">Start walking</button>
-          <button id="cal-walk-min" class="cal-btn" style="width:100%">Minimize — show the map</button>
-          <p id="cal-walk-error" class="cal-error" hidden></p>
-        </div>
-
-        <!-- Done -->
-        <div class="cal-screen" data-screen="done" hidden>
-          <div class="cal-callout" style="font-size:14px">
-            <div id="cal-done-summary" style="font-weight:700"></div>
-          </div>
-          <button id="cal-done-close" class="cal-btn cal-primary" style="width:100%">Done</button>
-        </div>
-
-        <!-- Advanced: compass trim + graph (hidden in minimal nav: two points only) -->
-        <div class="cal-screen" data-screen="advanced" hidden>
-          <!-- Still part of the two-point demo: how routes prefer stairs/lifts. -->
-          <div class="info-section">
-            <div class="info-label">Routing</div>
-            <div class="cal-row">
-              <span>Route preference</span>
-              <select id="portal-ignore-select" aria-label="Route preference">
-                <option value="both" selected>both</option>
-                <option value="stairs">Stairs only</option>
-                <option value="elevator">elevators only</option>
-              </select>
-            </div>
-          </div>
-          <div class="info-section live-nav-only" hidden>
-            <div class="info-label">Heading</div>
-            <div class="cal-row">
-              <span>Raw</span>
-              <span id="compass-raw" class="info-value">0°</span>
-            </div>
-            <div class="cal-row">
-              <span>Corrected</span>
-              <span id="compass" class="info-value">0°</span>
-            </div>
-            <div class="cal-row">
-              <span>Compass trim</span>
-              <span id="heading-trim-val" class="cal-val">0°</span>
-            </div>
-            <input type="range" id="heading-trim" min="-45" max="45" step="1" value="0"
-                   style="width:100%"
-                   title="Drag to correct the compass heading (adds this offset to every reading)" />
-          </div>
-          <div class="info-section live-nav-only" hidden>
-            <div class="info-label">Walking model</div>
-            <div class="cal-row"><span>Step length</span><span id="steplen-current" class="cal-val">&mdash;</span></div>
-            <label class="switch-row">
-              <span>Refine step length from my pins</span>
-              <input type="checkbox" id="anchor-cal-toggle" class="switch" />
-            </label>
-            <p class="hint">Just place the pin (I'm Here) wherever you know your
-              position. The walk since your previous pin refines your step length
-              whenever that stretch was straight and on one floor — no dedicated
-              calibration walk needed.</p>
-            <div id="anchor-cal-status" class="info-value" style="color:var(--muted);font-size:0.75rem">Off</div>
-          </div>
-          <div class="info-label live-nav-only" style="margin-top:8px" hidden>Graph</div>
-          <div id="graph-stats" class="info-value" style="color:var(--muted);font-size:0.75rem">Not built</div>
-          <div class="info-label live-nav-only" style="margin-top:8px" hidden>Debug</div>
-          <label class="switch-row live-nav-only" hidden>
-            <span>Show particle cloud (debug)</span>
-            <input type="checkbox" id="particles-toggle" class="switch" />
-          </label>
-          <label class="switch-row">
-            <span>Show regions (debug)</span>
-            <input type="checkbox" id="regions-toggle" class="switch" />
-          </label>
-          <label class="switch-row live-nav-only" hidden>
-            <span>Lock rotation to heading (debug)</span>
-            <input type="checkbox" id="heading-lock-toggle" class="switch" />
-          </label>
-          <button id="cal-advanced-back" class="cal-btn" style="width:100%">Back</button>
-        </div>
-      </div>
-      <div class="modal-progress">
-        <span id="cal-tour-count" class="tour-page-count cal-tour-count" hidden></span>
-        <div class="progress-track"><div class="progress-fill" id="cal-progress-fill"></div></div>
-        <div class="progress-label" id="cal-progress-label"></div>
-      </div>
-    </div>
-  </div>
-
-  <!-- Compact guide shown during the guided indoor walk, so the map + route
-       stay visible. Tapping the text reopens the full modal. -->
-  <div id="cal-guide" hidden>
-    <div class="guide-progress"><div id="guide-progress-fill"></div></div>
-    <div class="guide-body">
-      <button id="guide-open" class="guide-text" title="Show calibration details">
-        <span id="guide-target" class="guide-title">Walk to the door</span>
-        <span id="guide-sub" class="guide-sub"></span>
-      </button>
-      <div class="guide-actions">
-        <span id="guide-steps" class="guide-steps">0 steps</span>
-        <button id="guide-btn" class="cal-btn cal-primary">Start walking</button>
+        <div class="info-label" style="margin-top:8px">Debug</div>
+        <label class="switch-row">
+          <span>Show regions (debug)</span>
+          <input type="checkbox" id="regions-toggle" class="switch" />
+        </label>
       </div>
     </div>
   </div>
@@ -1690,93 +1165,6 @@
             Block and reroute
           </button>
         </div>
-      </div>
-    </div>
-  </div>
-
-  <!-- First-load tour: large welcome/explanation pages. The interface
-       spotlight follows the correction page. -->
-  <div id="tour-modal" hidden>
-    <div class="modal-backdrop"></div>
-    <div class="modal-panel tour-panel" role="dialog" aria-modal="true"
-         aria-label="Campus map tour">
-      <div class="modal-body tour-body">
-        <section class="tour-page" data-tour-page="welcome">
-          <div class="tour-kicker">Quick tour</div>
-          <h2>UAA Campus Map</h2>
-          <p class="tour-copy"><strong>UAA Campus Map</strong> helps you find
-            places on campus.</p>
-          <p class="tour-copy"><strong>Is this your first time using the app?</strong></p>
-        </section>
-
-        <section class="tour-page" data-tour-page="gps" hidden>
-          <div class="tour-kicker">How we find you</div>
-          <h2>GPS outdoors, step counting indoors</h2>
-          <p class="tour-copy">We attempt to determine your location using GPS
-            when possible, however GPS doesn't work indoors. When indoors,
-            we'll try to guess your position using step counting. On the next
-            screen, we'll walk you through calibrating your step length.</p>
-        </section>
-
-        <section class="tour-page" data-tour-page="correction" hidden>
-          <div class="tour-kicker">Staying on track</div>
-          <h2>Correct your position any time</h2>
-          <p class="tour-copy">Step counting works pretty well, but can drift
-            over time or get stuck. You can correct your position at any time
-            by either placing down a pin on the map or using the room search
-            tool.</p>
-        </section>
-
-        <section class="tour-page" data-tour-page="summary" hidden>
-          <div class="tour-kicker">You're ready</div>
-          <h2>How to use</h2>
-          <ol class="tour-step-list">
-            <li class="tour-step-item">
-              <span class="tour-step-num">1</span>
-              <div>
-                <strong>Set your current position</strong>
-                <span>Use GPS, the map pin, or room search to anchor
-                  yourself.</span>
-              </div>
-            </li>
-            <li class="tour-step-item">
-              <span class="tour-step-num">2</span>
-              <div>
-                <strong>Input your destination</strong>
-                <span>Search for a place by name, building code, or room.</span>
-              </div>
-            </li>
-            <li class="tour-step-item" data-phone-only>
-              <span class="tour-step-num">3</span>
-              <div>
-                <strong>Correct your position and floor number as
-                  necessary</strong>
-                <span>Re-anchor when step counting drifts, and keep the floor
-                  picker on the floor you're actually on.</span>
-              </div>
-            </li>
-          </ol>
-        </section>
-      </div>
-      <div class="tour-footer">
-        <span id="tour-page-count" class="tour-page-count"></span>
-        <div class="tour-footer-actions">
-          <button id="tour-page-back" class="cal-btn" type="button">← Back</button>
-          <button id="tour-page-next" class="cal-btn cal-primary" type="button">Next →</button>
-        </div>
-      </div>
-    </div>
-  </div>
-
-  <!-- First-load guided interface tour -->
-  <div id="interface-tour" hidden>
-    <div id="tour-spotlight"></div>
-    <div id="tour-tip" role="dialog" aria-modal="true" aria-labelledby="tour-text">
-      <div id="tour-count"></div>
-      <p id="tour-text"></p>
-      <div id="tour-actions">
-        <button id="tour-back" type="button">← Back</button>
-        <button id="tour-next" type="button">Next →</button>
       </div>
     </div>
   </div>
@@ -1834,9 +1222,8 @@
 
   <script type="module">
     // This branch (minimal-nav) is the two-point demo: start and destination,
-    // no GPS/PDR/compass controls. The live-navigation code is kept but hidden,
-    // and its automatic prompts (tour, calibration) are switched off here.
-    const MINIMAL_NAV = true;
+    // no GPS/PDR/compass controls. The live-navigation implementation is kept
+    // for the full Navigator but its controls/listeners are not attached here.
 
     import * as maplibregl from './maplibre-gl.mjs';
     import { buildGraph, graphFromState } from './navgraph.mjs';
@@ -1847,14 +1234,9 @@
     import { navGraphInputs, graphInputHash } from './navgraph-source.mjs';
     import { doorwaysFromShapes } from './doorways.mjs';
     import { floorRank, floorLabelOf, floorLevelOf } from './floors.mjs';
-    import { loadOsmShapes } from './osm.mjs';
     import { metresPerDegree, makeToLL } from './geo.mjs';
-    import { createMotion, StepLengthModel, wrapAngle } from './motion.mjs';
-    import { GpsStepCalibrator } from './autocal.mjs';
-    import { AnchorStepCalibrator } from './anchorcal.mjs';
     import { splitRoomQuery, findRoom, findRoomExact, doorwayFor, normName, nameTokens,
              placeTarget, buildPlaceIndex, searchPlaces, resolvePlace } from './places.mjs';
-    import { resolveRoomPin } from './roompin.mjs';
     import { watershed, REGION_COLORS, BACKGROUND_COLOR } from './watershed.mjs';
 // Suggestions stay out of the way until there is something to match: two
     // characters (ignoring spaces/punctuation) is the minimum for a search.
@@ -1909,60 +1291,23 @@
     // (metres); only the display strings below are converted.
     const FT_PER_M = 3.280839895;
     const MI_PER_M = 1 / 1609.344;
-    const IN_PER_M = 39.37007874;
     /** A walking distance: feet, switching to miles past a quarter mile. */
     function distanceText(m) {
       const mi = m * MI_PER_M;
       return mi >= 0.25 ? `${mi.toFixed(2)} mi` : `${Math.round(m * FT_PER_M)} ft`;
     }
-    /** A step (or other short) length in inches. */
-    function stepLenText(m) { return `${(m * IN_PER_M).toFixed(1)} in`; }
-    /** A speed in feet per second. */
-    function speedText(mps) { return `${(mps * FT_PER_M).toFixed(1)} ft/s`; }
-
-    // Guided walking-model calibration (the modal). Three methods feed the
-    // step-length model: estimate from height, auto-calibrate outdoors from
-    // GPS, or a guided indoor walk between two known room doors.
-    const calWizard = {
-      method: null,        // 'height' | 'gps' | 'indoor'
-      heightUnit: 'ftin',  // Imperial is the default where both exist
-      target: null,        // { text, door, meters, route, floorId }
-      armed: false,        // step counting on during the indoor walk
-      steps: 0,
-      gpsWatching: false,  // waiting for GPS auto-calibration to certify
-    };
-    // Flags marking the guided indoor walk: green at the start door, a
-    // checkered flag at the target door.
-    let calStartMarker = null, calEndMarker = null;
 
     // UI Elements
     const menuBtn = document.getElementById('menu-btn');
     const locationBtn = document.getElementById('location-btn');
-    const anchorBtn = document.getElementById('anchor-btn');
-    const roomPinBtn = document.getElementById('room-pin-btn');
     const roomPinModal = document.getElementById('room-pin-modal');
     const roomPinInput = document.getElementById('room-pin-input');
-    const roomPinGo = document.getElementById('room-pin-go');
     const roomPinError = document.getElementById('room-pin-error');
     const roomPinContext = document.getElementById('room-pin-context');
-    const blockDoorBtn = document.getElementById('block-door-btn');
     const blockDoorModal = document.getElementById('block-door-modal');
     const blockDoorContext = document.getElementById('block-door-context');
     const blockDoorError = document.getElementById('block-door-error');
     const blockDoorConfirm = document.getElementById('block-door-confirm');
-    const interfaceTour = document.getElementById('interface-tour');
-    const tourSpotlight = document.getElementById('tour-spotlight');
-    const tourTip = document.getElementById('tour-tip');
-    const tourText = document.getElementById('tour-text');
-    const tourCount = document.getElementById('tour-count');
-    const tourNext = document.getElementById('tour-next');
-    const tourBack = document.getElementById('tour-back');
-    const tourModal = document.getElementById('tour-modal');
-    const tourPages = [...tourModal.querySelectorAll('[data-tour-page]')];
-    const tourPageNext = document.getElementById('tour-page-next');
-    const tourPageBack = document.getElementById('tour-page-back');
-    const tourPageCount = document.getElementById('tour-page-count');
-    const calTourCount = document.getElementById('cal-tour-count');
     const viewBtn = document.getElementById('view-btn');
     const followBtn = document.getElementById('follow-btn');
     const floorDown = document.getElementById('floor-down');
@@ -2033,8 +1378,6 @@
       } catch (e) { return null; }
     })();
 
-    const compassDisplay = document.getElementById('compass');
-    const compassRawDisplay = document.getElementById('compass-raw');
     const statusText = document.getElementById('status-text');
     // Action feedback ("Plan a route first", "Blocked ...") must survive the
     // live-position status line, which renderEstimate rewrites on every fix.
@@ -2045,54 +1388,13 @@
       statusText.textContent = msg;
       statusHoldUntil = performance.now() + holdMs;
     }
-    const graphStats = document.getElementById('graph-stats');
     const regionsToggle = document.getElementById('regions-toggle');
-    const particlesToggle = document.getElementById('particles-toggle');
-    const headingLockToggle = document.getElementById('heading-lock-toggle');
-    const calStateIcon = document.getElementById('cal-state-icon');
-    const headingTrimEl = document.getElementById('heading-trim');
-    const headingTrimValEl = document.getElementById('heading-trim-val');
-    const autocalStatusEl = document.getElementById('autocal-status');
-    const autocalGpsEl = document.getElementById('autocal-gps');
-    const autocalStretchEl = document.getElementById('autocal-stretch');
-    const autocalLastlegEl = document.getElementById('autocal-lastleg');
-    const autocalLengthEl = document.getElementById('autocal-length');
-    const autocalConfEl = document.getElementById('autocal-conf');
-    const autocalCiEl = document.getElementById('autocal-ci');
-    const autocalMixEl = document.getElementById('autocal-mix');
-    const autocalDataEl = document.getElementById('autocal-data');
-    const stepLenCurrentEl = document.getElementById('steplen-current');
-    const anchorCalToggle = document.getElementById('anchor-cal-toggle');
-    const anchorCalStatusEl = document.getElementById('anchor-cal-status');
 
-    // Calibration modal elements.
+    // Advanced Settings modal elements.
     const calModal = document.getElementById('cal-modal');
-    const calLeadEl = document.getElementById('cal-lead');
-    const calProgressFill = document.getElementById('cal-progress-fill');
-    const calProgressLabel = document.getElementById('cal-progress-label');
-    const calScreens = [...calModal.querySelectorAll('.cal-screen')];
 
     // Event listeners
-    // The cog is "Advanced Settings": open that screen directly rather than
-    // the (now empty of choices) calibration method picker.
-    menuBtn.addEventListener('click', () => { openCalModal(); showCalScreen('advanced'); });
-    document.getElementById('cal-close').addEventListener('click', closeCalModal);
-    document.getElementById('cal-done-close').addEventListener('click', closeCalModal);
-    calModal.querySelector('.modal-backdrop').addEventListener('click', closeCalModal);
-    document.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape' && !calModal.hidden) {
-        // Let the calibration modal close first; the tour's own Escape
-        // handler must not also skip the rest of the tour.
-        e.stopImmediatePropagation();
-        closeCalModal();
-      }
-    });
-    // Desktop detection is capability-based (see isDesktopDevice), not width:
-    // the old width listener dropped calibration when a tablet rotated to a
-    // landscape viewport >=900px. The modal is now only auto-opened on
-    // phone/tablet devices, and a user may still open it manually.
 
-    locationBtn.addEventListener('click', startLiveLocate);
     viewBtn.addEventListener('click', () => { is3D = !is3D; applyViewMode(); });
     searchGo.addEventListener('click', runSearch);
     originGo.addEventListener('click', submitOrigin);
@@ -2159,42 +1461,11 @@
       if (is3D) { ensureLive3D(); refreshLive3D(); }
       renderRoute();
     }
-    floorDown.addEventListener('click', () => { setFloor(floorLevel - 1); rebindLocatorToView(); });
-    floorUp.addEventListener('click', () => { setFloor(floorLevel + 1); rebindLocatorToView(); });
+    floorDown.addEventListener('click', () => setFloor(floorLevel - 1));
+    floorUp.addEventListener('click', () => setFloor(floorLevel + 1));
 
     // The floor a tap is read on: whatever the picker currently shows.
     const floorOfView = () => currentFloorId();
-
-    // Manual anchor: press "I'm Here", then tap the map to place your
-    // location. Re-seeds the particle cloud and resets PDR drift - the
-    // zero-hardware calibration point.
-    let placingAnchor = false;
-    anchorBtn.addEventListener('click', () => {
-      // "I'm Here" corrects a wrong fix, so it CANCELS GPS instead of
-      // starting it: a live (wrong) fix would win the arbitration again
-      // seconds after the anchor. PDR + the manual anchor take over;
-      // "My Location" turns GPS back on.
-      stopGps();
-      ensureLiveSetup();
-      placingAnchor = true;
-      anchorBtn.classList.add('active');
-      statusText.textContent = 'Tap the map where you are';
-    });
-
-    roomPinBtn.addEventListener('click', openRoomPin);
-    roomPinGo.addEventListener('click', submitRoomPin);
-    roomPinInput.addEventListener('keydown', (e) => {
-      if (e.key === 'Enter') { e.preventDefault(); submitRoomPin(); }
-      if (e.key === 'Escape') closeRoomPin();
-    });
-    document.getElementById('room-pin-close').addEventListener('click', closeRoomPin);
-    roomPinModal.querySelector('[data-room-close]')?.addEventListener('click', closeRoomPin);
-
-    blockDoorBtn.addEventListener('click', openBlockDoor);
-    document.getElementById('block-door-confirm').addEventListener('click', confirmBlockDoor);
-    document.getElementById('block-door-cancel').addEventListener('click', closeBlockDoor);
-    document.getElementById('block-door-close').addEventListener('click', closeBlockDoor);
-    blockDoorModal.querySelector('[data-block-close]')?.addEventListener('click', closeBlockDoor);
 
     function anchorAt(ll, buildingHint = null) {
       positionSeeded = true;   // an explicit fix - the live position is real now
@@ -2207,17 +1478,11 @@
       // Manual "I'm Here": the tap is treated as an almost-exact position, so
       // seed the cloud with a minimal spread (1 m) rather than the usual 3 m.
       locator.arbiter.anchor(ll, { spreadM: 1 });
-      // Feed the anchor-based step-length estimator (phase 1: straight legs).
-      anchorCal.addAnchor({
-        t: performance.now(), ll,
-        buildingId: locator.building.id, floorId: locator.floor.floorId,
-      }, segmentWalkable);
       // A manual pin move is a new position context: re-plan immediately
       // instead of waiting for the 3 m / 5 s live-reroute throttle.
       lastReroute = null;
       renderEstimate(locator.arbiter.estimate(performance.now()));
       statusText.textContent = `Anchored here (${locator.building.id} ${locator.floor.floorId})`;
-      updateAutocalUI();   // refresh the walking-model panel / step length
     }
 
     /**
@@ -2277,41 +1542,18 @@
       renderEstimate(locator.arbiter.estimate(performance.now()));
     }
 
-    // --- guided walking-model calibration (modal) ---------------------------
-    // Compass trim: drag to correct the heading live; persist on release.
-    headingTrimEl.addEventListener('input', () => {
-      headingTrimDeg = Math.max(-45, Math.min(45, parseInt(headingTrimEl.value, 10) || 0));
-      headingTrimValEl.textContent = `${headingTrimDeg > 0 ? '+' : ''}${headingTrimDeg}°`;
-      applyHeadingTrim();
+    // Advanced Settings modal + debug controls.
+    menuBtn.addEventListener('click', openSettingsModal);
+    document.getElementById('cal-close').addEventListener('click', closeSettingsModal);
+    calModal.querySelector('.modal-backdrop').addEventListener('click', closeSettingsModal);
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && !calModal.hidden) closeSettingsModal();
     });
-    headingTrimEl.addEventListener('change', () => {
-      try { localStorage.setItem('pdr-heading-trim', String(headingTrimDeg)); } catch (e) { /* ignore */ }
-    });
+
     // DEBUG: watershed region overlay (Advanced -> Debug). Visual aid only.
     regionsToggle.addEventListener('change', () => {
       showRegions = regionsToggle.checked;
       updateRegionOverlay();
-    });
-    // DEBUG: particle cloud. The production position indicator is the accuracy
-    // radius; the dots are diagnostic and off by default.
-    particlesToggle.addEventListener('change', () => {
-      showParticles = particlesToggle.checked;
-      if (showParticles) updateParticles(true);
-      else if (map.getLayer('pdr-particles')) {
-        map.setLayoutProperty('pdr-particles', 'visibility', 'none');
-        map.getSource('pdr-particles')?.setData({ type: 'FeatureCollection', features: [] });
-      }
-    });
-    // DEBUG: keep the camera bearing on the live compass heading (any view,
-    // with or without Follow). Follow's own loop honours the same flag.
-    headingLockToggle.addEventListener('change', () => {
-      headingLockEnabled = headingLockToggle.checked;
-      applyRotationMode();          // gestures off while the lock owns bearing
-      if (headingLockEnabled) {
-        applyHeadingLock(true);
-      } else if (!is3D && !followActive()) {
-        map.easeTo({ bearing: 0, duration: 400 });   // back to north-up 2D
-      }
     });
     document.getElementById('portal-ignore-select').addEventListener('change', () => {
       // The dropdown names the ONLY type to use; the router takes the type to
@@ -2325,1072 +1567,8 @@
       rerouteFromEstimate();
     });
 
-    // Progress shown in the bar at the bottom of the modal, per screen.
-    const CAL_PROGRESS = {
-      choose:        [0,    'Choose a calibration method'],
-      height:        [0.34, 'Step 1 of 2 · Estimate'],
-      gps:           [0,    'Waiting for GPS…'],
-      'indoor-room': [0.2,  'Step 1 of 3 · Your room'],
-      'indoor-walk': [0.55, 'Step 2 of 3 · Walk to the door'],
-      done:          [1,    'Done'],
-      advanced:      [0,    'Compass & graph'],
-    };
-
-    // Method chooser + static wiring.
-    calModal.querySelectorAll('.cal-option').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        // Permission must be requested directly from the method-choice tap.
-        // Do it before any screen/DOM work consumes the user activation.
-        ensureSensors();
-        selectCalMethod(btn.dataset.method);
-      });
-    });
-    document.getElementById('cal-advanced-btn').addEventListener('click', () => showCalScreen('advanced'));
-    document.getElementById('cal-advanced-back').addEventListener('click', () => showCalScreen('choose'));
-    // Height inputs.
-    document.getElementById('cal-height-unit').addEventListener('click', (e) => {
-      const b = e.target.closest('button[data-unit]');
-      if (!b) return;
-      // Read the value in the CURRENT unit before switching, then write it in
-      // the new unit. Otherwise a ft/in edit is silently replaced by the stale
-      // hidden cm value.
-      const cm = currentHeightCm() || 175;
-      calWizard.heightUnit = b.dataset.unit;
-      calModal.querySelectorAll('#cal-height-unit button')
-        .forEach((x) => x.classList.toggle('active', x === b));
-      const ftin = calWizard.heightUnit === 'ftin';
-      document.getElementById('cal-height-ftin').hidden = !ftin;
-      document.getElementById('cal-height-value').hidden = ftin;
-      if (ftin) {
-        // Round to whole inches first, then split, so the inches field can
-        // never read "12" (e.g. 5 ft 12 in instead of 6 ft 0 in).
-        const totalIn = Math.round(cm / 2.54);
-        document.getElementById('cal-height-ft').value = String(Math.floor(totalIn / 12));
-        document.getElementById('cal-height-in').value = String(totalIn % 12);
-      } else {
-        document.getElementById('cal-height-value').value = String(Math.round(cm));
-      }
-      updateHeightPreview();
-    });
-    ['cal-height-value', 'cal-height-ft', 'cal-height-in'].forEach((id) => {
-      document.getElementById(id).addEventListener('input', updateHeightPreview);
-    });
-    document.getElementById('cal-height-apply').addEventListener('click', applyCalFromHeight);
-    // GPS.
-    document.getElementById('cal-gps-start').addEventListener('click', startGpsCalibration);
-    // Indoor walk.
-    document.getElementById('cal-room-find').addEventListener('click', submitIndoorRoom);
-    document.getElementById('cal-room-input').addEventListener('keydown', (e) => {
-      if (e.key === 'Enter') submitIndoorRoom();
-    });
-    document.getElementById('cal-walk-btn').addEventListener('click', indoorWalkButton);
-    document.getElementById('cal-walk-min').addEventListener('click', minimizeCalGuide);
-    document.getElementById('guide-open').addEventListener('click', expandCalGuide);
-    document.getElementById('guide-btn').addEventListener('click', indoorWalkButton);
-
-    function openCalModal(method) {
-      calTourCount.hidden = true;
-      document.getElementById('cal-guide').hidden = true;
-      calModal.hidden = false;
-      if (method) selectCalMethod(method);
-      else showCalScreen('choose');
-    }
-
-    function closeCalModal() {
-      calModal.hidden = true;
-      calTourCount.hidden = true;
-      document.getElementById('cal-guide').hidden = true;
-      clearCalFlags();
-      calWizard.armed = false;
-      calWizard.gpsWatching = false;
-      try { sessionStorage.setItem('cal-modal-dismissed', '1'); } catch (e) { /* ignore */ }
-      // The first-run tour opens calibration as one of its pages; resume the
-      // next tour page when the calibration modal closes.
-      if (tourStage === 'calibration') resumeTourAfterCalibration();
-      // If a first-time visitor opened calibration from the menu before the
-      // tour had started, start the tour now instead of losing it.
-      else if (!tourSeen() && !tourActive) setTimeout(maybeStartTour, 350);
-    }
-
-    // --- first-load tour ----------------------------------------------------
-    // The large modal pages come first (welcome → how positioning works →
-    // calibration → correcting yourself), then the interface spotlight, then
-    // the three-step summary. The calibration page is the real calibration
-    // modal, so there is only one calibration UI to maintain.
-    //
-    // On a DESKTOP the positioning pages (GPS, calibration, correcting
-    // yourself) and the GPS spotlight step are skipped: there is no step
-    // counting to calibrate or correct. Tablets/touch devices keep the full
-    // tour.
-    const TOUR_KEY = 'interface-tour';
-
-    /**
-     * Is this a desktop/laptop, rather than a phone/tablet?
-     *
-     * Capability, not identity: UA is frozen (iPadOS reports Macintosh),
-     * DeviceMotionEvent exists on desktop Chrome, and width misclassifies
-     * landscape tablets (and narrow desktop windows). Touch wins - a touch
-     * laptop is treated as a tablet (the safe failure is showing two extra
-     * screens, not hiding the tour on a real tablet). A device with no touch
-     * input and a fine hover pointer is a desktop.
-     */
-    function isDesktopDevice() {
-      const noTouch = (navigator.maxTouchPoints ?? 0) === 0
-        && !('ontouchstart' in window);
-      const finePointer = typeof window.matchMedia === 'function'
-        && window.matchMedia('(any-hover: hover) and (any-pointer: fine)').matches;
-      return noTouch && finePointer;
-    }
-    const DESKTOP_TOUR = isDesktopDevice();
-    // Desktop/laptop: GPS is the wrong tool (no step counting to use it with),
-    // and the manual pin is the way to set a position. Hide the GPS control;
-    // the tour step is filtered out below as well.
-    if (DESKTOP_TOUR) {
-      locationBtn.hidden = true;
-      // The summary's third step is about correcting PDR drift and the floor
-      // while walking. A desktop user is stationary, so it is dropped and the
-      // remaining steps keep 1..2.
-      for (const el of tourModal.querySelectorAll('[data-phone-only]')) el.hidden = true;
-    }
-    // A rapid Next press shouldn't skip several tour screens at once; the
-    // button stays disabled for a deliberate 2.5 s *after each screen appears*,
-    // so the wait is preserved however the screen was reached (button, or the
-    // calibration flow handing back to the tour).
-    const TOUR_NEXT_COOLDOWN_MS = 2500;
-    // The spotlight (interface button) tour steps move faster.
-    const TOUR_SPOTLIGHT_COOLDOWN_MS = 1000;
-    /** Disable a tour Next button for `ms`; it just greys out, no fill. */
-    function startTourCooldown(btn, ms = TOUR_NEXT_COOLDOWN_MS) {
-      btn.dataset.cool = '1';
-      btn.disabled = true;
-      clearTimeout(btn._coolTimer);
-      btn._coolTimer = setTimeout(() => {
-        btn.disabled = false;
-        delete btn.dataset.cool;
-      }, ms);
-    }
-    // Intro pages, in order. The "calibration" entry opens the real
-    // calibration modal. `phone` pages need step counting/PDR, so a desktop
-    // skips them and goes welcome → spotlight → summary.
-    const TOUR_INTRO_PAGES = [
-      { name: 'welcome' },
-      { name: 'gps', phone: true },
-      { name: 'calibration', phone: true },
-      { name: 'correction', phone: true },
-    ].filter((p) => !(DESKTOP_TOUR && p.phone));
-    const TOUR_STEPS = [
-      {target: '#anchor-btn', text: 'Place your location manually with the map pin.'},
-      {target: '#room-pin-btn', text: 'Use room search to place yourself outside a room. Room numbers can be found on plaques placed next to each door'},
-      {target: '#search-input', text: 'Search for your destination.'},
-      {target: '#location-btn', phone: true, text: 'Use GPS Outdoors.'},
-      {target: '#follow-btn', text: 'Keep the map centered on you.'},
-      {target: '#view-btn', text: 'Switch between flat and 3D map.'},
-      {target: '#block-door-btn', text: 'Mark a path blocked and reroute.'},
-      {target: '#menu-btn', text: 'Advanced Settings.'},
-      {target: '.floor-control', text: "Always make the floor picker match the floor you're actually on; this is information we can't determine automatically."},
-    ].filter((s) => !(DESKTOP_TOUR && s.phone));
-    let tourIndex = 0;
-    let tourActive = false;
-    let tourStage = 'idle';   // intro | calibration | spotlight | summary
-    let tourPage = 'welcome';
-    let tourSpotlightCount = 0;
-
-    function tourSeen() {
-      try { return localStorage.getItem(TOUR_KEY) === '1'; } catch (e) { return false; }
-    }
-
-    // The sequence is the active intro pages, one step per visible interface
-    // target, then the summary. Both page and spotlight counts vary by device.
-    function tourTotalSteps() { return TOUR_INTRO_PAGES.length + tourSpotlightCount + 1; }
-
-    function setTourStepCount(n) {
-      const text = `Step ${n} of ${tourTotalSteps()}`;
-      tourPageCount.textContent = text;
-      calTourCount.textContent = text;
-    }
-
-    /** The intro page after `name`, or null (the spotlight follows). */
-    function nextTourIntroPage(name) {
-      const i = TOUR_INTRO_PAGES.findIndex((p) => p.name === name);
-      return i >= 0 ? TOUR_INTRO_PAGES[i + 1] ?? null : null;
-    }
-
-    /**
-     * The intro page before `name`, skipping the calibration entry: that step
-     * is the real calibration modal, not a page Back can reopen. From
-     * "correction" the tour therefore steps back to "gps".
-     */
-    function prevTourIntroPageName(name) {
-      const i = TOUR_INTRO_PAGES.findIndex((p) => p.name === name);
-      for (let k = i - 1; k >= 0; k--) {
-        if (TOUR_INTRO_PAGES[k].name !== 'calibration') return TOUR_INTRO_PAGES[k].name;
-      }
-      return null;
-    }
-
-    /** Last visible spotlight step index, or -1. */
-    function lastVisibleTourStep() {
-      for (let i = TOUR_STEPS.length - 1; i >= 0; i--) {
-        if (tourTargetFor(TOUR_STEPS[i])) return i;
-      }
-      return -1;
-    }
-
-    /** Previous visible spotlight step before `from`, or -1. */
-    function prevVisibleTourStep(from) {
-      for (let i = from - 1; i >= 0; i--) {
-        if (tourTargetFor(TOUR_STEPS[i])) return i;
-      }
-      return -1;
-    }
-
-    /** The tour's calibration page closed: continue with the next intro page. */
-    function resumeTourAfterCalibration() {
-      const next = nextTourIntroPage('calibration');
-      if (next) showTourPage(next.name);
-      else startSpotlightTour();
-    }
-
-    /** Jump back to the last spotlight step (used from the summary page). */
-    function showLastSpotlight() {
-      const idx = lastVisibleTourStep();
-      if (idx < 0) {
-        const last = TOUR_INTRO_PAGES[TOUR_INTRO_PAGES.length - 1];
-        if (last) showTourPage(last.name); else finishTour();
-        return;
-      }
-      tourStage = 'spotlight';
-      tourModal.hidden = true;
-      interfaceTour.hidden = false;
-      tourIndex = idx;
-      renderTourStep();
-    }
-
-    /** Spotlight Back: previous step, or the last intro page from the first. */
-    function backFromSpotlight() {
-      const prev = prevVisibleTourStep(tourIndex);
-      if (prev >= 0) { tourIndex = prev; renderTourStep(); return; }
-      const last = TOUR_INTRO_PAGES[TOUR_INTRO_PAGES.length - 1];
-      if (last) showTourPage(last.name); else finishTour();
-    }
-
-    /** Modal-page Back: previous intro page, or the last spotlight from summary. */
-    function backTourPage() {
-      if (!tourActive) return;
-      // On Welcome the secondary button is "No, skip tutorial", not Back.
-      if (tourPage === 'welcome') { finishTour(); return; }
-      if (tourPage === 'summary') { showLastSpotlight(); return; }
-      const prev = prevTourIntroPageName(tourPage);
-      if (prev) showTourPage(prev);
-    }
-
-    function showTourPage(name) {
-      if (!tourActive) return;
-      tourPage = name;
-      tourStage = name === 'summary' ? 'summary' : 'intro';
-      for (const page of tourPages) page.hidden = page.dataset.tourPage !== name;
-      const introIdx = TOUR_INTRO_PAGES.findIndex((p) => p.name === name);
-      setTourStepCount(name === 'summary' ? tourTotalSteps()
-        : introIdx >= 0 ? introIdx + 1 : 1);
-      const welcome = name === 'welcome';
-      tourPageNext.textContent = name === 'summary' ? 'Start navigating'
-        : welcome ? 'Yes, tutorial please' : 'Next →';
-      tourPageBack.textContent = welcome ? 'No, skip tutorial' : '← Back';
-      // Welcome offers Yes (Next) and No (skip). Back is hidden on the other
-      // first intro page, and always available on the summary.
-      tourPageBack.hidden = !(welcome || name === 'summary') && introIdx <= 0;
-      calTourCount.hidden = true;
-      tourModal.hidden = false;
-      interfaceTour.hidden = true;
-      tourPageNext.focus({preventScroll: true});
-      startTourCooldown(tourPageNext);
-    }
-
-    function startSpotlightTour() {
-      tourStage = 'spotlight';
-      tourModal.hidden = true;
-      tourIndex = 0;
-      tourActive = true;
-      renderTourStep();
-    }
-
-    function tourTargetFor(step) {
-      const el = document.querySelector(step.target);
-      if (!el) return null;
-      const rect = el.getBoundingClientRect();
-      if (rect.width < 2 || rect.height < 2) return null;
-      if (getComputedStyle(el).visibility === 'hidden') return null;
-      return {el, rect};
-    }
-
-    function positionTour() {
-      if (!tourActive || tourStage !== 'spotlight') return;
-      const target = tourTargetFor(TOUR_STEPS[tourIndex]);
-      if (!target) return;
-      const pad = 6;
-      const r = target.rect;
-      tourSpotlight.style.left = `${r.left - pad}px`;
-      tourSpotlight.style.top = `${r.top - pad}px`;
-      tourSpotlight.style.width = `${r.width + pad * 2}px`;
-      tourSpotlight.style.height = `${r.height + pad * 2}px`;
-
-      const vw = window.innerWidth, vh = window.innerHeight, margin = 12;
-      const tw = tourTip.offsetWidth, th = tourTip.offsetHeight;
-      let left = r.left + r.width / 2 - tw / 2;
-      if (r.left > vw * 0.58) left = r.left - tw - 12;
-      else if (r.right < vw * 0.42) left = r.right + 12;
-      left = Math.max(margin, Math.min(vw - tw - margin, left));
-      let top = r.bottom + 12;
-      if (top + th > vh - margin) top = r.top - th - 12;
-      top = Math.max(margin, Math.min(vh - th - margin, top));
-      tourTip.style.left = `${left}px`;
-      tourTip.style.top = `${top}px`;
-    }
-
-    function hasNextTourStep() {
-      for (let i = tourIndex + 1; i < TOUR_STEPS.length; i++) {
-        if (tourTargetFor(TOUR_STEPS[i])) return true;
-      }
-      return false;
-    }
-
-    function renderTourStep() {
-      if (!tourActive) return;
-      while (tourIndex < TOUR_STEPS.length && !tourTargetFor(TOUR_STEPS[tourIndex])) tourIndex++;
-      if (tourIndex >= TOUR_STEPS.length) { showTourPage('summary'); return; }
-      const step = TOUR_STEPS[tourIndex];
-      const visible = TOUR_STEPS.filter((s) => tourTargetFor(s));
-      const globalStep = TOUR_INTRO_PAGES.length + visible.indexOf(step) + 1;
-      tourCount.textContent = `Step ${globalStep} of ${tourTotalSteps()}`;
-      tourText.textContent = step.text;
-      tourNext.textContent = 'Next →';
-      interfaceTour.hidden = false;
-      tourTip.style.visibility = 'hidden';
-      positionTour();
-      tourTip.style.visibility = 'visible';
-      tourNext.focus({preventScroll: true});
-      startTourCooldown(tourNext, TOUR_SPOTLIGHT_COOLDOWN_MS);
-    }
-
-    function finishTour() {
-      if (!tourActive && tourStage === 'idle') return;
-      tourActive = false;
-      tourStage = 'idle';
-      interfaceTour.hidden = true;
-      tourModal.hidden = true;
-      try { localStorage.setItem(TOUR_KEY, '1'); } catch (e) { /* ignore */ }
-    }
-
-    function maybeStartTour() {
-      // Minimal nav has no live positioning to tour; keep the first load simple.
-      if (MINIMAL_NAV) return;
-      if (tourActive || tourStage !== 'idle') return;
-      if (tourSeen()) return;
-      if (!calModal.hidden) return;
-      for (const id of ['room-pin-modal', 'block-door-modal']) {
-        const el = document.getElementById(id);
-        if (el && !el.hidden) return;
-      }
-      tourIndex = 0;
-      tourSpotlightCount = TOUR_STEPS.filter((s) => tourTargetFor(s)).length;
-      tourActive = true;
-      showTourPage('welcome');
-    }
-
-    tourPageNext.addEventListener('click', () => {
-      if (!tourActive) return;
-      if (tourPageNext.dataset.cool === '1') return;
-      if (tourPage === 'summary') { finishTour(); return; }
-      const next = nextTourIntroPage(tourPage);
-      if (next && next.name === 'calibration') {
-        // The calibration page is the real calibration modal.
-        tourStage = 'calibration';
-        tourModal.hidden = true;
-        openCalModal();
-        const idx = TOUR_INTRO_PAGES.findIndex((p) => p.name === 'calibration');
-        setTourStepCount(idx + 1);
-        calTourCount.hidden = false;
-        return;
-      }
-      if (next) { showTourPage(next.name); return; }
-      // No intro page left (desktop, or correction was the last one).
-      startSpotlightTour();
-    });
-    tourNext.addEventListener('click', () => {
-      if (!tourActive || tourStage !== 'spotlight') return;
-      if (tourNext.dataset.cool === '1') return;
-      if (!hasNextTourStep()) { showTourPage('summary'); return; }
-      tourIndex++;
-      renderTourStep();
-    });
-    tourPageBack.addEventListener('click', () => {
-      if (!tourActive) return;
-      backTourPage();
-    });
-    tourBack.addEventListener('click', () => {
-      if (!tourActive || tourStage !== 'spotlight') return;
-      backFromSpotlight();
-    });
-    window.addEventListener('resize', () => { if (tourStage === 'spotlight') positionTour(); });
-    document.addEventListener('keydown', (e) => {
-      if (tourActive && e.key === 'Escape' && tourStage !== 'calibration') finishTour();
-    });
-
-    function showCalScreen(name) {
-      for (const s of calScreens) s.hidden = s.dataset.screen !== name;
-      calLeadEl.hidden = name !== 'choose';
-      const [frac, label] = CAL_PROGRESS[name] ?? [0, ''];
-      setCalProgress(frac, label);
-      if (name === 'indoor-room') {
-        setTimeout(() => document.getElementById('cal-room-input').focus(), 60);
-      }
-    }
-
-    function setCalProgress(frac, label) {
-      const f = Math.max(0, Math.min(1, frac || 0));
-      calProgressFill.style.width = `${f * 100}%`;
-      calProgressLabel.textContent = label ?? '';
-      const guideFill = document.getElementById('guide-progress-fill');
-      if (guideFill) guideFill.style.width = `${f * 100}%`;
-    }
-
-    /**
-     * Start (or restart) the sensors. Called from every calibration button so
-     * the permission prompt is raised as soon as the user taps anything in the
-     * flow - by the time they reach "Start walking", the permission has been
-     * granted or denied and no longer blocks the first steps.
-     */
-    function ensureSensors() {
-      const p = motion ? motion.start() : startMotion();
-      // Permission denial is reported through motion.onStatus; swallow the
-      // rejection so a denied prompt does not become an unhandled promise.
-      Promise.resolve(p).catch(() => {});
-    }
-
-    function selectCalMethod(method) {
-      ensureSensors();   // this tap is the user gesture the sensors need
-      calWizard.method = method;
-      document.getElementById('cal-guide').hidden = true;
-      clearCalFlags();
-      if (method === 'height') {
-        updateHeightPreview();
-        showCalScreen('height');
-      } else if (method === 'gps') {
-        calWizard.gpsWatching = false;
-        document.getElementById('cal-gps-start').textContent = 'Turn on GPS & start walking';
-        showCalScreen('gps');
-        if (gpsCal.stats().calibrated) showCalDone();
-      } else if (method === 'indoor') {
-        calWizard.target = null;
-        calWizard.armed = false;
-        calWizard.steps = 0;
-        document.getElementById('cal-room-input').value = '';
-        document.getElementById('cal-room-error').hidden = true;
-        document.getElementById('cal-step-count').textContent = '0';
-        document.getElementById('cal-guide').hidden = true;
-        showCalScreen('indoor-room');
-      }
-    }
-
-    // --- manual compass trim ------------------------------------------------
-    /** Paint the slider + its label from `headingTrimDeg`. */
-    function syncHeadingTrim() {
-      headingTrimEl.value = String(headingTrimDeg);
-      headingTrimValEl.textContent = `${headingTrimDeg > 0 ? '+' : ''}${headingTrimDeg}°`;
-    }
-
-    /** Apply base calibration bias + manual trim to the live heading tracker. */
-    function applyHeadingTrim() {
-      if (motion) {
-        motion.heading.calibrate(wrapAngle(baseHeadingBias + headingTrimDeg * Math.PI / 180));
-      }
-    }
-
-    // --- calibration methods -------------------------------------------------
-    // Step length ≈ 0.415 × height (an average walking step; the same figure
-    // that lands a 1.75 m walker on the model's 0.72 m default).
-    const STRIDE_HEIGHT_FACTOR = 0.415;
-
-    function currentHeightCm() {
-      if (calWizard.heightUnit === 'ftin') {
-        const ft = parseFloat(document.getElementById('cal-height-ft').value) || 0;
-        const inch = parseFloat(document.getElementById('cal-height-in').value) || 0;
-        return (ft * 12 + inch) * 2.54;
-      }
-      return parseFloat(document.getElementById('cal-height-value').value) || 0;
-    }
-
-    function updateHeightPreview() {
-      const cm = currentHeightCm();
-      const ok = cm >= 100 && cm <= 250;
-      document.getElementById('cal-height-result').textContent =
-        ok ? stepLenText((cm / 100) * STRIDE_HEIGHT_FACTOR) : '—';
-    }
-
-    function applyCalFromHeight() {
-      const cm = currentHeightCm();
-      if (!(cm >= 100 && cm <= 250)) {
-        statusText.textContent = 'Enter a height between 3 ft 3 in and 8 ft 2 in';
-        return;
-      }
-      const base = (cm / 100) * STRIDE_HEIGHT_FACTOR;
-      applyStride(base, 'from height');
-      showCalDone(`Step length set to ${stepLenText(base)} (estimated from height)`);
-    }
-
-    function startGpsCalibration() {
-      calWizard.gpsWatching = true;
-      startLiveLocate();   // GPS + PDR; also requests sensor permission
-      document.getElementById('cal-gps-start').textContent = 'Calibrating — keep walking';
-      statusText.textContent = 'Walk outside with GPS on to auto-calibrate';
-    }
-
-    // --- indoor walk: doors from the graph ----------------------------------
-    /**
-     * A DOM element for a calibration marker. `kind` is 'start' (a generic map
-     * pin) or 'end' (a checkered flag). Built as inline SVG so it needs no
-     * external assets, and anchored at its tip so it sits on the door.
-     */
-    function calibrationFlag(kind) {
-      const el = document.createElement('div');
-      el.className = 'cal-flag-marker';
-      if (kind === 'start') {
-        el.innerHTML = `<svg viewBox="0 0 24 24" width="30" height="30" aria-hidden="true">
-          <path d="M12 22s7-6.4 7-11.5a7 7 0 1 0-14 0C5 15.6 12 22 12 22z"
-                fill="#22c55e" stroke="#ffffff" stroke-width="1.5"/>
-          <circle cx="12" cy="10.5" r="2.7" fill="#ffffff"/>
-        </svg>`;
-        return el;
-      }
-      const checkers = [
-        [0, 0, '#0f172a'], [1, 0, '#ffffff'], [2, 0, '#0f172a'], [3, 0, '#ffffff'],
-        [0, 1, '#ffffff'], [1, 1, '#0f172a'], [2, 1, '#ffffff'], [3, 1, '#0f172a'],
-        [0, 2, '#0f172a'], [1, 2, '#ffffff'], [2, 2, '#0f172a'], [3, 2, '#ffffff'],
-      ];
-      const flagBody = checkers.map(([cx, cy, fill]) =>
-        `<rect x="${7 + cx * 3}" y="${3 + cy * 3}" width="3" height="3" fill="${fill}"/>`).join('');
-      el.innerHTML = `<svg viewBox="0 0 24 24" width="30" height="30" aria-hidden="true">
-        <line x1="6" y1="2" x2="6" y2="22" stroke="#0f172a" stroke-width="2" stroke-linecap="round"/>
-        ${flagBody}
-      </svg>`;
-      return el;
-    }
-
-    function clearCalFlags() {
-      if (calStartMarker) { calStartMarker.remove(); calStartMarker = null; }
-      if (calEndMarker) { calEndMarker.remove(); calEndMarker = null; }
-    }
-
-    function shuffleInPlace(a) {
-      for (let i = a.length - 1; i > 0; i--) {
-        const j = (Math.random() * (i + 1)) | 0;
-        [a[i], a[j]] = [a[j], a[i]];
-      }
-      return a;
-    }
-
-    function distM(a, b) {
-      const m = metresPerDegree((a[1] + b[1]) / 2);
-      return Math.hypot((a[0] - b[0]) * m.lon, (a[1] - b[1]) * m.lat);
-    }
-
-    /** Metres from point p to segment a->b (local equirectangular projection). */
-    function distToSegment(p, a, b) {
-      const m = metresPerDegree(p[1]);
-      const px = p[0] * m.lon, py = p[1] * m.lat;
-      const ax = a[0] * m.lon, ay = a[1] * m.lat;
-      const bx = b[0] * m.lon, by = b[1] * m.lat;
-      const dx = bx - ax, dy = by - ay;
-      const len2 = dx * dx + dy * dy;
-      const t = len2 > 0 ? Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / len2)) : 0;
-      return Math.hypot(px - (ax + t * dx), py - (ay + t * dy));
-    }
-
-    /** A random door on a different building (the routing probe destination). */
-    function randomOtherBuildingDoor(buildingId) {
-      const others = buildings.filter((b) => b.id !== buildingId);
-      if (!others.length) return null;
-      const b = others[(Math.random() * others.length) | 0];
-      const doors = [];
-      for (const f of b.floors) for (const d of f.doorPoints ?? []) {
-        doors.push({ door: d, floorId: f.floorId });
-      }
-      return doors.length ? doors[(Math.random() * doors.length) | 0] : null;
-    }
-
-    /**
-     * The door a room actually exits through. The room is routed to a random
-     * door in ANOTHER building and the path is read back: the first DOORS-layer
-     * door the route passes through is the room's egress. The graph - not a
-     * straight-line guess - decides the door. Falls back to `doorwayFor`.
-     */
-    function roomDoorViaRoute(building, floor, room) {
-      const fallback = doorwayFor(floor, room.labelLL);
-      if (!campusRouter || !floor.doorPoints?.length) return fallback;
-      const dest = randomOtherBuildingDoor(building.id);
-      if (!dest) return fallback;
-      const route = campusRouter.route(room.labelLL, dest.door, {
-        startFloor: floor.floorId, endFloor: dest.floorId,
-      });
-      if (!route) return fallback;
-      const seg = (route.segments ?? []).find((s) => s.tier === 'indoor' && s.polyline?.length);
-      if (!seg) return fallback;
-      // The earliest door within ~2.5 m of the outbound path is the egress.
-      let best = null, bestAt = Infinity;
-      for (const d of floor.doorPoints) {
-        for (let i = 1; i < seg.polyline.length; i++) {
-          if (distToSegment(d, seg.polyline[i - 1], seg.polyline[i]) <= 2.5) {
-            if (i < bestAt) { bestAt = i; best = d; }
-            break;
-          }
-        }
-      }
-      return best ?? fallback;
-    }
-
-    /**
-     * True when the route never passes through a door other than its two
-     * endpoints - i.e. the walk stays in the corridor and enters no other
-     * room. Passing through a doorway puts the path's midpoint on the path
-     * (distance ~0); merely walking past a door in the corridor keeps ~half a
-     * corridor width (~1 m) between them, so a tight threshold separates the
-     * two. Used to keep the calibration target "one door away".
-     */
-    function routeKeepsToCorridor(route, floor, d0, d1) {
-      const seg = (route.segments ?? []).find((s) => s.tier === 'indoor' && s.polyline?.length);
-      if (!seg) return false;
-      const poly = seg.polyline;
-      const isEndpoint = (d) => distM(d, d0) <= 1.8 || distM(d, d1) <= 1.8;
-      for (const d of floor.doorPoints ?? []) {
-        if (isEndpoint(d)) continue;
-        for (let i = 1; i < poly.length; i++) {
-          if (distToSegment(d, poly[i - 1], poly[i]) <= 0.6) return false;
-        }
-      }
-      return true;
-    }
-
-    /**
-     * A same-floor room whose door is a short (8-35 m) walk from the start door,
-     * reachable entirely indoors AND without passing through any other room's
-     * door. The straight-line span between the two doorways is the known
-     * distance the walk measures step length against.
-     */
-    function pickIndoorTarget(floor, startDoor) {
-      const cands = [];
-      for (const label of floor.roomLabels ?? []) {
-        const text = String(label.properties.text ?? '').trim();
-        if (!/^\d/.test(text)) continue;
-        const coord = label.geometry.coordinates;
-        if (distM(coord, startDoor) < 8) continue;
-        const door = doorwayFor(floor, coord);
-        if (distM(door, startDoor) < 8) continue;
-        cands.push({ text, door, floorId: floor.floorId });
-      }
-      shuffleInPlace(cands);
-      for (const c of cands) {
-        const route = campusRouter.route(startDoor, c.door, {
-          startFloor: floor.floorId, endFloor: c.floorId,
-        });
-        if (!route || !(route.segments ?? []).length) continue;
-        if (route.segments.some((s) => s.tier !== 'indoor')) continue;  // same floor only
-        if (!routeKeepsToCorridor(route, floor, startDoor, c.door)) continue;
-        // The walker goes door to door, so the known distance is the direct span
-        // between the two doorways. The routed length adds the short detour the
-        // graph takes *inside* each doorway (door points sit just inside the
-        // room), which inflates the step-length estimate.
-        const directM = distM(startDoor, c.door);
-        if (directM < 8 || directM > 35) continue;
-        return { ...c, route, meters: directM };
-      }
-      return null;
-    }
-
-    /** Parse "BMH 114A" into { building, floor, room } using findRoom. */
-    function resolveRoomQuery(q) {
-      if (!campusRouter) return null;
-      const split = splitRoomQuery(buildings, q);
-      if (!split || !split.roomText) return null;
-      const room = findRoom(split.building, split.roomText);
-      if (!room) return null;
-      const floor = split.building.floors.find((f) => f.floorId === room.floorId);
-      return floor ? { building: split.building, floor, room } : null;
-    }
-
-    function submitIndoorRoom() {
-      ensureSensors();   // prime the permission while the user is still setting up
-      const errEl = document.getElementById('cal-room-error');
-      errEl.hidden = true;
-      const q = document.getElementById('cal-room-input').value.trim();
-      if (!q) { errEl.textContent = 'Type a room, e.g. BMH 114A'; errEl.hidden = false; return; }
-      if (!campusRouter) { errEl.textContent = 'Buildings are still loading'; errEl.hidden = false; return; }
-      const hit = resolveRoomQuery(q);
-      if (!hit) {
-        errEl.textContent = 'Room not found — include the building code, e.g. BMH 114A';
-        errEl.hidden = false; return;
-      }
-      const startDoor = roomDoorViaRoute(hit.building, hit.floor, hit.room);
-      const target = pickIndoorTarget(hit.floor, startDoor);
-      if (!target) {
-        errEl.textContent = 'No nearby room on this floor — stand at another doorway and try again.';
-        errEl.hidden = false; return;
-      }
-      calWizard.target = target;
-      calWizard.armed = false;
-      calWizard.steps = 0;
-
-      // Guide on the map: show the route, mark the start door with a green flag
-      // and the target door with a checkered flag, then frame the whole walk.
-      searchDest = null;   // a calibration walk is not a place to save
-      destinationFloor = target.floorId;
-      // The flags replace any destination pin; reroute is suppressed during the
-      // calibration anyway, so a stale destination marker would only confuse.
-      if (destinationMarker) { destinationMarker.remove(); destinationMarker = null; }
-      clearCalFlags();
-      calStartMarker = new maplibregl.Marker({ element: calibrationFlag('start'), anchor: 'bottom' })
-        .setLngLat(startDoor).addTo(map);
-      calEndMarker = new maplibregl.Marker({ element: calibrationFlag('end'), anchor: 'bottom' })
-        .setLngLat(target.door).addTo(map);
-      const lvl = floorLevels.indexOf(hit.floor.floorId) + 1;
-      if (lvl > 0) setFloor(lvl);
-      showRoute(target.route);
-      map.fitBounds(routeBounds(target.route), {
-        padding: { top: 130, bottom: 180, left: 60, right: 60 }, duration: 800,
-      });
-
-      document.getElementById('cal-target-room').textContent = `${target.text}`;
-      document.getElementById('cal-start-door').textContent =
-        `${hit.building.sourceId ?? hit.building.id} ${hit.room.floorId}`;
-      document.getElementById('cal-target-dist').textContent = distanceText(target.meters);
-      document.getElementById('guide-target').textContent = `Walk to ${target.text}`;
-      document.getElementById('guide-sub').textContent =
-        `${floorLabelOf(target.floorId)} · ${distanceText(target.meters)} · ${buildingLabel(hit.building.id)}`;
-      showCalScreen('indoor-walk');
-      setWalkUI();
-      minimizeCalGuide();   // hide the modal so the map/route is visible
-    }
-
-    /** Bounds of a route's polylines, for framing the walk. */
-    function frameRouteThenOrigin(route) {
-      if (!route) return;
-      map.fitBounds(routeBounds(route), {
-        padding: { top: 130, bottom: 180, left: 60, right: 60 }, duration: 800,
-      });
-    }
-
-    function routeBounds(route) {
-      let minLon = Infinity, maxLon = -Infinity, minLat = Infinity, maxLat = -Infinity;
-      for (const s of route.segments ?? []) {
-        for (const [lon, lat] of s.polyline ?? []) {
-          if (lon < minLon) minLon = lon;
-          if (lon > maxLon) maxLon = lon;
-          if (lat < minLat) minLat = lat;
-          if (lat > maxLat) maxLat = lat;
-        }
-      }
-      if (!isFinite(minLon)) return [[map.getCenter().lng, map.getCenter().lat],
-                                     [map.getCenter().lng, map.getCenter().lat]];
-      return [[minLon, minLat], [maxLon, maxLat]];
-    }
-
-    /** Sync both the modal and the compact guide bar to the walk state. */
-    function setWalkUI() {
-      const label = calWizard.armed ? "I'm at the door — record" : 'Start walking';
-      document.getElementById('cal-walk-btn').textContent = label;
-      document.getElementById('guide-btn').textContent = label;
-      const n = calWizard.steps;
-      document.getElementById('cal-step-count').textContent = String(n);
-      document.getElementById('guide-steps').textContent = `${n} step${n === 1 ? '' : 's'}`;
-    }
-
-    /** Hide the modal, show the compact guide (map stays visible). */
-    function minimizeCalGuide() {
-      calModal.hidden = true;
-      document.getElementById('cal-guide').hidden = false;
-    }
-
-    /** Reopen the full modal over the guide. */
-    function expandCalGuide() {
-      document.getElementById('cal-guide').hidden = true;
-      calModal.hidden = false;
-    }
-
-    function indoorWalkButton() {
-      if (!calWizard.armed) {
-        ensureSensors();   // permission was already primed on the earlier taps
-        calWizard.steps = 0;
-        calWizard.armed = true;
-        setCalProgress(0.7, 'Step 2 of 3 · Walking…');
-        setWalkUI();
-        statusText.textContent = 'Walk directly to the door, then record';
-        return;
-      }
-      recordIndoorWalk();
-    }
-
-    function recordIndoorWalk() {
-      calWizard.armed = false;
-      const errEl = document.getElementById('cal-walk-error');
-      errEl.hidden = true;
-      const steps = calWizard.steps;
-      const meters = calWizard.target?.meters ?? 0;
-      if (steps < 4) {
-        errEl.textContent = 'Only a few steps counted — walk the whole way and try again.';
-        errEl.hidden = false;
-        resetWalkButton();
-        expandCalGuide();
-        return;
-      }
-      const base = meters / steps;
-      if (!(base >= 0.3 && base <= 1.3)) {
-        errEl.textContent = `That works out to ${stepLenText(base)}, which looks off — try again.`;
-        errEl.hidden = false;
-        resetWalkButton();
-        expandCalGuide();
-        return;
-      }
-      applyStride(base, 'indoors');
-      // The walker just stood at a known door: that is a real indoor fix, not
-      // only a step-length calibration.
-      seedFromCalibrationTarget();
-      setCalProgress(1, 'Step 3 of 3 · Recorded');
-      showCalDone(`Step length set to ${stepLenText(base)} (${distanceText(meters)} over ${steps} steps)`);
-    }
-
-    /**
-     * Seed the live position at the calibration destination. The user walked to
-     * that door and pressed record while standing at it, so its location is
-     * certain - the strongest anchor available without GPS.
-     */
-    function seedFromCalibrationTarget() {
-      const t = calWizard.target;
-      if (!t?.door) return;
-      const lvl = floorLevels.indexOf(t.floorId) + 1;
-      if (lvl > 0) setFloor(lvl);
-      stopGps();             // indoors now - a stray fix must not win the arbitration
-      ensureLiveSetup();
-      anchorAt(t.door);
-      statusText.textContent = `Anchored at the calibration door (${t.text})`;
-    }
-
-    function resetWalkButton() {
-      calWizard.armed = false;
-      calWizard.steps = 0;
-      setWalkUI();
-    }
-
-    /** Apply a step length and persist it as a manual calibration. */
-    function applyStride(baseM, source) {
-      stepModel.base = baseM;
-      manualCalApplied = true;
-      autoCalBaseApplied = null;
-      try {
-        localStorage.setItem('pdr-step-base', String(baseM));
-        localStorage.setItem('pdr-step-manual', '1');
-      } catch (e) { /* ignore */ }
-      updateAutocalUI();
-      statusText.textContent = `Step length set to ${stepLenText(baseM)} (${source})`;
-    }
-
-    function showCalDone(summary) {
-      calWizard.gpsWatching = false;
-      calWizard.armed = false;
-      document.getElementById('cal-guide').hidden = true;
-      calModal.hidden = false;
-      document.getElementById('cal-done-summary').textContent =
-        summary ?? 'Walking model calibrated.';
-      showCalScreen('done');
-    }
-
-    /** Returning users who skipped the tour's calibration can still be prompted. */
-    function autoOpenCalibrationModal() {
-      // Minimal nav is a two-point demo: no step counting or compass to
-      // calibrate, so the walking-model prompt is never shown.
-      if (MINIMAL_NAV) return;
-      // Calibration needs a phone's sensors - never pop the modal on desktop.
-      // (Same capability test as the tour: touch input = tablet/phone.)
-      if (isDesktopDevice()) return;
-      const calibrated = manualCalApplied
-        || (storedAutoCal && storedAutoCal.confidencePct >= 90);
-      if (calibrated) return;
-      let dismissed = false;
-      try { dismissed = sessionStorage.getItem('cal-modal-dismissed') === '1'; } catch (e) { /* ignore */ }
-      if (dismissed) return;
-      setTimeout(() => openCalModal(), 600);
-    }
-
-    // --- GPS auto-calibration state, indicator and panel --------------------
-    /** The amber/green dot inside the "Calibrate walking model" button. */
-    function setCalStateIcon(calibrated) {
-      // Minimal nav: the button is a plain settings cog - never the old
-      // "!"/green-check calibration badge.
-      calStateIcon.classList.toggle('calibrated', calibrated);
-      calStateIcon.setAttribute('aria-label', 'Settings');
-    }
-
-    /** Human phrases for the calibrator's reject reasons (live panel). */
-    const AUTOCAL_REJECT = {
-      span: 'stretch too short',
-      steps: 'stretch too short',
-      distance: 'stretch too short',
-      gap: 'stopped mid-stretch',
-      cadence: 'wrong pace',
-      turn: 'turned without pausing',
-      coverage: 'not walking steadily',
-      speed: 'not walking steadily',
-      plausibility: 'reading implausible',
-    };
-
-    /** Reject reasons for the anchor-based refinement (straight legs only). */
-    const ANCHOR_REJECT = {
-      floor: 'changed floor or building',
-      steps: 'too few steps between the marks',
-      distance: 'marks too close together',
-      pause: 'stopped mid-walk',
-      curve: 'not a straight walk',
-      turn: 'turned during the walk',
-      heading: 'marks not along the walk',
-      wall: 'straight line crosses a wall',
-      plausibility: 'reading implausible',
-    };
-
-    /** Live rows that update on every fix/step, even before any sample. */
-    function paintAutocalLive(live) {
-      autocalGpsEl.textContent = live.fixAccuracyM == null ? '\u2014'
-        : `\u00b1${Math.round(live.fixAccuracyM * FT_PER_M)} ft`
-          + (live.fixSpeedMps != null ? ` \u00b7 ${speedText(live.fixSpeedMps)}` : '');
-      autocalStretchEl.textContent = live.stretch.steps > 0
-        ? `${live.stretch.steps} steps \u00b7 ${live.stretch.seconds.toFixed(1)} s`
-        : '\u2014';
-      autocalLastlegEl.textContent = !live.lastAttempt ? 'measuring\u2026'
-        : live.lastAttempt.ok
-          ? `accepted ${stepLenText(live.lastAttempt.baseM)}`
-          : `rejected: ${AUTOCAL_REJECT[live.lastAttempt.reason] ?? 'no usable stretch'}`;
-    }
-
-    let lastAutocalPaint = -Infinity;
-
-    /** Cheap throttle: steps arrive several times a second, fixes once. */
-    function updateAutocalUIThrottled(t) {
-      if (t - lastAutocalPaint < 500) return;
-      lastAutocalPaint = t;
-      updateAutocalUI();
-    }
-
-    /**
-     * Paint the panel stats and the button dot from the calibrator, and apply
-     * the estimate to the step model ONLY when it is certified (within +-6%
-     * at 90% confidence). Before any live data this session, a previously
-     * certified calibration is shown instead.
-     */
-    function updateAutocalUI() {
-      const s = gpsCal.stats();
-      let certified = s.calibrated;
-      // The advanced "Compass & graph" panel shows the live model step length.
-      if (stepLenCurrentEl) {
-        const len = stepLenText(stepModel.base);
-        if (stepLenCurrentEl.textContent !== len) stepLenCurrentEl.textContent = len;
-      }
-      paintAutocalLive(s.live);
-
-      // Anchor-based refinement (phase 1: straight legs between manual marks).
-      const a = anchorCal.stats();
-      if (anchorCalOn && a.calibrated) certified = true;
-      if (anchorCalStatusEl) {
-        let txt;
-        if (!anchorCalOn) txt = 'Off';
-        else if (a.calibrated) {
-          txt = `Refined: \u00b1${a.ci90RelPct.toFixed(1)}% over ${a.samples.total} legs`;
-        } else if (a.samples.total > 0) {
-          txt = `Refining\u2026 ${a.confidencePct.toFixed(0)}% \u00b7 ${a.samples.total} leg${a.samples.total === 1 ? '' : 's'}`;
-        } else if (a.sincePinSteps > 0) {
-          txt = `${a.sincePinSteps} step${a.sincePinSteps === 1 ? '' : 's'} since your last pin`;
-        } else if (a.lastAttempt && a.lastAttempt.ok === false) {
-          txt = `Last leg rejected: ${ANCHOR_REJECT[a.lastAttempt.reason] ?? a.lastAttempt.reason}`;
-        } else {
-          txt = 'Drop the pin wherever you know where you are';
-        }
-        if (anchorCalStatusEl.textContent !== txt) anchorCalStatusEl.textContent = txt;
-      }
-
-      if (s.baseM == null && storedAutoCal) {
-        autocalStatusEl.textContent =
-          `Auto-calibrated earlier (90% interval \u00b1${storedAutoCal.ci90RelPct.toFixed(1)}%)`;
-        autocalLengthEl.textContent = `${stepLenText(storedAutoCal.baseM)}`;
-        autocalConfEl.textContent = `${storedAutoCal.confidencePct.toFixed(0)}% (target 90%)`;
-        autocalCiEl.textContent =
-          `\u00b1${storedAutoCal.ci90RelPct.toFixed(1)}% (\u00b1${((storedAutoCal.baseM * storedAutoCal.ci90RelPct) / 2.54).toFixed(1)} in)`;
-        autocalMixEl.textContent = '\u2014';
-        autocalDataEl.textContent = 'stored';
-        certified = true;
-      } else if (s.status === 'idle') {
-        autocalStatusEl.textContent = 'Turn on GPS and walk to auto-calibrate';
-        autocalLengthEl.textContent = '\u2014';
-        autocalConfEl.textContent = '\u2014';
-        autocalCiEl.textContent = '\u2014';
-        autocalMixEl.textContent = '\u2014';
-        autocalDataEl.textContent = '\u2014';
-      } else if (s.status === 'collecting') {
-        autocalStatusEl.textContent = s.live.walking
-          ? 'Measuring this walking stretch\u2026'
-          : 'Waiting for a straight walking stretch (pause when you turn)';
-        autocalLengthEl.textContent = '\u2014';
-        autocalConfEl.textContent = '\u2014';
-        autocalCiEl.textContent = '\u2014';
-        autocalMixEl.textContent = '\u2014';
-        autocalDataEl.textContent = '\u2014';
-      } else {
-        autocalStatusEl.textContent = s.calibrated
-          ? `Calibrated: 90% interval \u00b1${s.ci90RelPct.toFixed(1)}%`
-          : `Calibrating\u2026 ${s.confidencePct.toFixed(0)}% sure within \u00b16%`;
-        autocalLengthEl.textContent = `${stepLenText(s.baseM)}`;
-        autocalConfEl.textContent = `${s.confidencePct.toFixed(0)}% (target 90%)`;
-        autocalCiEl.textContent =
-          `\u00b1${s.ci90RelPct.toFixed(1)}% (\u00b1${((s.baseM * s.ci90RelPct) / 2.54).toFixed(1)} in)`;
-        autocalMixEl.textContent =
-          `${s.samples.speedSharePct.toFixed(0)}% / ${(100 - s.samples.speedSharePct).toFixed(0)}%`;
-        autocalDataEl.textContent = `${s.samples.total} segments \u00b7 ` +
-          `${s.samples.steps} steps \u00b7 ${distanceText(s.samples.distanceM)}`;
-      }
-
-      setCalStateIcon(certified || manualCalApplied);
-      menuBtn.title = certified || manualCalApplied
-        ? 'Step length calibrated (within \u00b16% at 90% confidence)'
-        : 'Step length calibration - walk with GPS on';
-
-      // Apply the best certified base: when the toggle is on and the anchor
-      // calibrator is certified it wins; otherwise the GPS auto-calibration.
-      let applied = null;
-      if (anchorCalOn && a.calibrated && a.baseM != null) applied = { baseM: a.baseM };
-      else if (s.calibrated && s.baseM != null) applied = { baseM: s.baseM };
-      if (applied && (autoCalBaseApplied == null || Math.abs(applied.baseM - autoCalBaseApplied) > 0.002)) {
-        stepModel.base = applied.baseM;
-        autoCalBaseApplied = applied.baseM;
-        try { localStorage.setItem('pdr-step-base', String(applied.baseM)); } catch (e) { /* ignore */ }
-      }
-      // Remember the latest certified GPS calibration for the "calibrated
-      // earlier" display (independent of which source was just applied).
-      if (s.calibrated && s.baseM != null) {
-        storedAutoCal = {
-          baseM: s.baseM, ci90RelPct: s.ci90RelPct,
-          confidencePct: s.confidencePct, t: Date.now(),
-        };
-        try {
-          localStorage.setItem('pdr-step-auto', JSON.stringify(storedAutoCal));
-        } catch (e) { /* ignore */ }
-      }
-
-      // While the GPS method is open, drive the modal's progress bar from the
-      // calibrator's confidence and finish the flow once it certifies.
-      if (calWizard.method === 'gps' && calWizard.gpsWatching) {
-        const conf = s.confidencePct ?? 0;
-        if (s.calibrated) {
-          showCalDone(`Step length set to ${stepLenText(s.baseM)} (GPS calibration)`);
-        } else {
-          setCalProgress(Math.min(1, conf / 90), `Calibrating\u2026 ${conf.toFixed(0)}% of the way`);
-        }
-      }
-    }
+    function openSettingsModal() { calModal.hidden = false; }
+    function closeSettingsModal() { calModal.hidden = true; }
 
     // Registration math (metresPerDegree, dxfCoordsToLonLat, DXF_SCALE,
     // makeToLL) lives in geo.mjs - shared with smoke.mjs and import.html.
@@ -4026,38 +2204,31 @@
       }
     }
 
-    /**
-     * Route times use the calibrated step length when the user has one. The
-     * router itself keeps fixed nominal speeds (so route CHOICE stays stable);
-     * this only adjusts the reported walking time. Elevator/stair time is
-     * fixed and is not scaled.
-     */
-    const DEFAULT_STEP_LENGTH_M = 0.72;
-    function applyPersonalWalkTime(route) {
-      if (!route || !(stepModel.base > 0)) return route;
-      // The model's calibrated base is defined at cadenceRef. Use recent
-      // sensor cadence when it is fresh; otherwise the reference cadence.
-      const now = performance.now();
-      const cadence = recentCadenceHz != null && now - recentCadenceAt <= CADENCE_FRESH_MS
-        ? recentCadenceHz
-        : stepModel.cadenceRef;
-      const speed = stepModel.lengthFor(cadence) * cadence;
-      const referenceSpeed = DEFAULT_STEP_LENGTH_M * stepModel.cadenceRef;
-      if (!(speed > 0)) return route;
-      const scale = referenceSpeed / speed;
-      if (Math.abs(scale - 1) < 1e-6) return route;
-      let total = 0;
-      const segments = (route.segments ?? []).map((s) => {
-        const walking = s.tier === 'indoor' || s.tier === 'outdoor' || s.tier === 'skybridge';
-        const seconds = (s.seconds || 0) * (walking ? scale : 1);
-        total += seconds;
-        return {...s, seconds};
+    /** Bounds of a route's polylines, for framing the whole route. */
+    function routeBounds(route) {
+      let minLon = Infinity, maxLon = -Infinity, minLat = Infinity, maxLat = -Infinity;
+      for (const s of route.segments ?? []) {
+        for (const [lon, lat] of s.polyline ?? []) {
+          if (lon < minLon) minLon = lon;
+          if (lon > maxLon) maxLon = lon;
+          if (lat < minLat) minLat = lat;
+          if (lat > maxLat) maxLat = lat;
+        }
+      }
+      if (!isFinite(minLon)) return [[map.getCenter().lng, map.getCenter().lat],
+                                     [map.getCenter().lng, map.getCenter().lat]];
+      return [[minLon, minLat], [maxLon, maxLat]];
+    }
+
+    /** Fly to fit the whole route in view. */
+    function frameRouteThenOrigin(route) {
+      if (!route) return;
+      map.fitBounds(routeBounds(route), {
+        padding: { top: 130, bottom: 180, left: 60, right: 60 }, duration: 800,
       });
-      return {...route, segments, totalSeconds: total};
     }
 
     function showRoute(route) {
-      route = applyPersonalWalkTime(route);
       lastRoute = route;
       lastReroute = null;   // a freshly set route re-anchors the live re-route
       const routeCard = document.getElementById('route-card');
@@ -4224,7 +2395,7 @@
       roomPinInput.blur();
     }
 
-    function submitRoomPin() {
+    async function submitRoomPin() {
       const q = roomPinInput.value.trim();
       if (!q) { setRoomPinError('Type a room number first.'); return; }
       const split = splitRoomPinQuery(q);
@@ -4234,6 +2405,7 @@
         setRoomPinError(`Include a room number, e.g. ${b.sourceId ?? b.id} 211.`);
         return;
       }
+      const { resolveRoomPin } = await import('./roompin.mjs');
       const resolved = resolveRoomPin(b, findRoomExact(b, split.roomText), campusRouter);
       if (resolved.error) { setRoomPinError(resolved.error); return; }
       if (!manualPdrAnchor(resolved.building, resolved.floor, resolved.ll)) return;
@@ -4486,10 +2658,8 @@
     /** "drop a pin": the next map tap becomes the start point. */
     function toggleOriginPin() {
       if (!campusRouter) { statusText.textContent = 'Buildings still loading'; return; }
-      placingAnchor = false;                 // the tap modes are exclusive
       placingDestPin = false;
       destPinBtn.classList.remove('active');
-      anchorBtn.classList.remove('active');
       placingOriginPin = !placingOriginPin;
       originPinBtn.classList.toggle('active', placingOriginPin);
       setStatus(placingOriginPin
@@ -4500,9 +2670,7 @@
     /** "Drop Pin" on the destination bar: the next map tap becomes B. */
     function toggleDestPin() {
       if (!campusRouter) { statusText.textContent = 'Buildings still loading'; return; }
-      placingAnchor = false;                 // the tap modes are exclusive
       placingOriginPin = false;
-      anchorBtn.classList.remove('active');
       originPinBtn.classList.remove('active');
       placingDestPin = !placingDestPin;
       destPinBtn.classList.toggle('active', placingDestPin);
@@ -5037,7 +3205,7 @@
       updateFavUI();
     }
 
-    // Map click handler: the only map-tap action is placing "I'm Here".
+    // Map click handler: drop the next start/destination pin.
     map.on('click', (e) => {
       if (placingOriginPin || placingDestPin) {
         const toDest = placingDestPin;
@@ -5052,17 +3220,13 @@
         else setOrigin({ ll, floorId, name: 'Dropped pin' });
         return;
       }
-      if (!placingAnchor) return;
-      placingAnchor = false;
-      anchorBtn.classList.remove('active');
-      anchorAt([e.lngLat.lng, e.lngLat.lat]);
     });
 
-    // Live location
+    // Live location (hidden live-navigation implementation; controls are not
+    // wired up on the minimal-nav branch).
     let livePosMarker = null;
     let headingIndicator = null;
     let geoWatchId = null;
-    let lastCalFixStamp = null;   // de-dupe cached fixes for the auto-calibrator
     let didAutoCenter = false;   // fly to the first fix after "My Location"
     // Live 3D avatar + Follow state (see the sections below): the latest
     // estimate, and the most recent heading in degrees clockwise from north.
@@ -5071,80 +3235,9 @@
     let followRaf = null;         // requestAnimationFrame handle
     let followFraming = false;    // the one-shot enable ease owns the camera
 
-    // PDR + GPS locator (retained live-navigation code only; minimal-nav does
-    // not instantiate the particle filter/locator at boot). GPS and dead
-    // reckoning would run together in the full Navigator.
-    const stepModel = new StepLengthModel();
-    // Recent walking cadence for route ETAs. Sensor steps give cadence in Hz;
-    // hold the last value briefly so a route requested right after walking uses
-    // it, then fall back to the model's reference cadence after a pause.
-    let recentCadenceHz = null;
-    let recentCadenceAt = -Infinity;
-    const CADENCE_FRESH_MS = 10000;
-    // Continuous GPS step-length auto-calibration (autocal.mjs): every good-GPS
-    // walking stretch feeds the estimator; `stepModel.base` is only touched
-    // once the estimate is within +-6% at 90% confidence - never before.
-    const gpsCal = new GpsStepCalibrator({
-      cadenceRef: stepModel.cadenceRef,
-      cadenceGain: stepModel.gain,
-    });
-    // Opportunistic step-length refinement from two manual "I'm Here" marks
-    // (anchorcal.mjs, phase 1: straight legs on one floor). Toggle-gated; only
-    // applied once certified, the same +-6% @ 90% gate as the GPS calibrator.
-    const anchorCal = new AnchorStepCalibrator({
-      cadenceRef: stepModel.cadenceRef,
-      cadenceGain: stepModel.gain,
-    });
-    let anchorCalOn = false;          // the "Refine from my placements" toggle
-    let manualCalApplied = false;     // a known-distance calibration was applied
-    let autoCalBaseApplied = null;    // last base the auto-calibrator wrote
-    let storedAutoCal = null;         // last certified auto-calibration (persisted)
-    // Manual compass trim (degrees, -45..45) the user drags to correct the
-    // heading; composed with the walk-calibration bias (heading bias = base +
-    // trim) so the slider never has to know about the relative-frame offset.
-    let headingTrimDeg = 0;
-    let baseHeadingBias = 0;
-    // Restore a previously calibrated step length and heading calibration.
-    let savedHeadingBias = null;
-    let savedHeadingMode = 'absolute';
-    try {
-      const savedBase = parseFloat(localStorage.getItem('pdr-step-base'));
-      if (savedBase > 0) stepModel.base = savedBase;
-      const savedBias = parseFloat(localStorage.getItem('pdr-heading-bias'));
-      if (Number.isFinite(savedBias)) savedHeadingBias = savedBias;
-      const savedMode = localStorage.getItem('pdr-heading-mode');
-      if (savedMode === 'relative') savedHeadingMode = 'relative';
-      const savedTrim = parseFloat(localStorage.getItem('pdr-heading-trim'));
-      if (Number.isFinite(savedTrim)) headingTrimDeg = Math.max(-45, Math.min(45, savedTrim));
-      const cachedAutoCal = JSON.parse(localStorage.getItem('pdr-step-auto') || 'null');
-      // A partial/old object must not reach updateAutocalUI().toFixed() during
-      // boot; only a complete, certified record is usable.
-      storedAutoCal = cachedAutoCal
-        && Number.isFinite(cachedAutoCal.baseM) && cachedAutoCal.baseM > 0
-        && Number.isFinite(cachedAutoCal.ci90RelPct) && cachedAutoCal.ci90RelPct > 0
-        && Number.isFinite(cachedAutoCal.confidencePct)
-        && cachedAutoCal.confidencePct >= 90
-        ? cachedAutoCal : null;
-      manualCalApplied = localStorage.getItem('pdr-step-manual') === '1'
-        || (savedBase > 0 && !storedAutoCal);
-      anchorCalOn = localStorage.getItem('pdr-anchor-cal') === '1';
-    } catch (e) { /* ignore */ }
-    anchorCal.setEnabled(anchorCalOn);
-    anchorCalToggle.checked = anchorCalOn;
-    anchorCalToggle.addEventListener('change', () => {
-      anchorCalOn = anchorCalToggle.checked;
-      anchorCal.setEnabled(anchorCalOn);
-      try { localStorage.setItem('pdr-anchor-cal', anchorCalOn ? '1' : '0'); } catch (e) { /* ignore */ }
-      updateAutocalUI();
-    });
-    // Paint the button dot + panel from the stored calibration (if any).
-    updateAutocalUI();
-    // Paint the restored compass trim (the bias itself is applied in
-    // startMotion, once the sensor tracker exists).
-    headingTrimEl.value = String(headingTrimDeg);
-    syncHeadingTrim();
+    // Retained live-navigation state, never instantiated on this branch.
     let motion = null;
-    let locator = null;    // always null on minimal-nav (PDR/locator removed)
+    let locator = null;
     let currentEstimate = null;
     // Whether the live position is authoritative yet (retained live-nav code;
     // no locator is created on this branch).
@@ -5234,7 +3327,7 @@
      */
     function rerouteFromEstimate() {
       if (!campusRouter || !destinationMarker || !lastRoute) return;
-      if (!positionSeeded || calWizard.armed) return;   // no hijacking an unseeded/calibrating route
+      if (!positionSeeded) return;   // no hijacking an unseeded route
       if (!currentEstimate) return;
       const ll = [currentEstimate.lon, currentEstimate.lat];
       const now = performance.now();
@@ -5257,7 +3350,7 @@
         const route = planRoute(from, [dest.lng, dest.lat],
           { startFloor, endFloor: destinationFloor });
         if (route) {
-          lastRoute = applyPersonalWalkTime(route);
+          lastRoute = route;
           renderRoute();
         }
         // No route: keep the last good one. A floor change or a manually
@@ -5473,13 +3566,6 @@
     function updateHeadingDisplay(headingRad, rawRad) {
       const deg = ((headingRad * 180 / Math.PI) + 360) % 360;
       lastHeadingDeg = deg;   // Follow + the 3D avatar's facing wedge
-      const txt = `${Math.round(deg)}°`;
-      if (compassDisplay.textContent !== txt) compassDisplay.textContent = txt;
-      if (compassRawDisplay && rawRad != null) {
-        const rdeg = ((rawRad * 180 / Math.PI) + 360) % 360;
-        const rtxt = `${Math.round(rdeg)}°`;
-        if (compassRawDisplay.textContent !== rtxt) compassRawDisplay.textContent = rtxt;
-      }
       updateHeadingLine();
       applyHeadingLock();
     }
@@ -5614,45 +3700,16 @@
 
     // Step/heading input to the arbiter. Sensor permission is requested here
     // (a user gesture started the flow).
-    function startMotion() {
+    async function startMotion() {
       if (motion) return motion.start();
+      // Loaded only if the hidden live-navigation path is ever activated.
+      const { createMotion } = await import('./motion.mjs');
       motion = createMotion({
         // Sensor fusion is disabled: the consistency gate could classify a
         // legitimate compass as "disturbed" and freeze the heading. Use the
         // legacy compass smoothing with stale-only gyro bridging.
         fusion: false,
-        onStep: ({ t, cadenceHz }) => {
-          // Keep the recent cadence for route ETAs. Smooth lightly so one
-          // irregular step interval does not swing the estimate.
-          if (Number.isFinite(cadenceHz) && cadenceHz > 0.3) {
-            recentCadenceHz = recentCadenceHz == null
-              ? cadenceHz
-              : recentCadenceHz * 0.7 + cadenceHz * 0.3;
-            recentCadenceAt = performance.now();
-          }
-          // The guided indoor calibration counts steps while the walk is armed.
-          if (calWizard.armed) {
-            calWizard.steps++;
-            setWalkUI();
-          }
-          // The step channel of the GPS auto-calibration: raw step events from
-          // the motion sensor (the only possible source of step rate). The
-          // calibrator's spatial and speed evidence comes solely from raw GPS
-          // fixes in successPosition; the PDR/arbiter estimate is never fed
-          // into it, so PDR can never calibrate itself.
-          gpsCal.addStep({ t });
-          updateAutocalUIThrottled(t);
-          if (!locator || !motion.heading.hasHeading) return;
-          const heading = motion.heading.heading;
-          // Step channel of the anchor-based refinement: the applied heading
-          // (bias + trim) at each step, for the straight-leg reconstruction.
-          anchorCal.addStep({ t, headingRad: heading, cadenceHz });
-          locator.arbiter.setHeading(heading);
-          const stepLengthM = stepModel.lengthFor(cadenceHz);
-          locator.arbiter.step({ stepLengthM, headingRad: heading });
-          const est = autoSwitchSkybridge(locator.arbiter.estimate(t));
-          renderEstimate(est);
-        },
+        onStep: () => {},
         onHeading: ({ heading, raw }) => {
           if (locator) locator.arbiter.setHeading(heading);
           updateHeadingDisplay(heading, raw);
@@ -5665,13 +3722,6 @@
           }
         },
       });
-      // Restore the heading calibration (relative frame + offset) and the
-      // manual compass trim, composed as one bias (base + trim).
-      if (savedHeadingMode === 'relative') {
-        motion.setHeadingMode('relative');
-        if (savedHeadingBias != null) baseHeadingBias = savedHeadingBias;
-      }
-      applyHeadingTrim();
       return motion.start();
     }
 
@@ -5710,42 +3760,8 @@
           speedMps: position.coords.speed,
           courseDeg: position.coords.heading,
         });
-        // Outdoor GPS course is an independent absolute heading witness (true
-        // north). Nudge the heading bias only when the fused compass is
-        // trusted, the phone is moving, and the fix is not inside a building -
-        // indoors the course is unreliable and the floor plan is the witness.
-        if (motion?.heading?.hasHeading && motion.heading.trusted
-            && !locator.arbiter.insideBuilding({ lon: longitude, lat: latitude })
-            && Number.isFinite(position.coords.heading)
-            && Number.isFinite(position.coords.speed)
-            && position.coords.speed > 0.6) {
-          const err = motion.heading.courseError(
-            position.coords.heading * Math.PI / 180, { tolDeg: 25 });
-          if (err != null && Math.abs(err) > 2 * Math.PI / 180) {
-            baseHeadingBias = wrapAngle(baseHeadingBias + 0.15 * err);
-            applyHeadingTrim();
-          }
-        }
         renderEstimate(autoSwitchSkybridge(locator.arbiter.estimate(t)));
       }
-      // ...and to the step-length auto-calibrator: RAW GPS ONLY. Its inputs
-      // are this geolocation fix (position/accuracy/speed/course) and the raw
-      // step events above - never the arbiter/PDR estimate or its position.
-      // maximumAge can hand back a cached fix, so the fix is stamped with its
-      // measurement time (performance clock, like the step events) and a
-      // repeated cached fix is not counted twice.
-      const stamp = Number.isFinite(position.timestamp) ? position.timestamp : null;
-      if (stamp === null || stamp !== lastCalFixStamp) {
-        lastCalFixStamp = stamp;
-        const ageMs = stamp === null ? 0
-          : Math.max(0, Math.min(Date.now() - stamp, 10000));
-        gpsCal.addFix({
-          t: t - ageMs, lon: longitude, lat: latitude, accuracyM: accuracy,
-          speedMps: position.coords.speed,
-          courseDeg: position.coords.heading,
-        });
-      }
-      updateAutocalUI();
       // (Live re-routing happens inside renderEstimate for every source.)
     }
 
@@ -5816,9 +3832,6 @@
       }
       locationBtn.classList.remove('active');
       if (locator) locator.arbiter.clearGps();
-      if (!gpsCal.stats().calibrated) {
-        autocalStatusEl.textContent = 'GPS off - auto-calibration pauses';
-      }
     }
 
     function startLiveLocate() {
@@ -5965,55 +3978,6 @@
       applyRotationMode();
     }
 
-    followBtn.addEventListener('click', () => {
-      if (!followMode) enableFollow();
-      else if (followPaused) resumeFollow();
-      else disableFollow();
-    });
-
-    // A manual drag on the map pauses Follow (nav-app pattern): the button
-    // turns into "Resume". Detected from DOM pointer events on the map canvas
-    // itself, NOT MapLibre's dragstart/rotatestart/pitchstart: this custom
-    // build fires rotate/pitch events for PROGRAMMATIC camera changes too
-    // (jumpTo/easeTo that alter bearing/pitch), so listening to them paused
-    // Follow the moment our own loop or ease moved the map - the button stuck
-    // on "Resume" on mobile. One-finger drags (and mouse drags) pause; wheel
-    // and two-finger pinch stay live - rotation is disabled while following,
-    // so two fingers can only zoom.
-    const FOLLOW_GESTURE_PX = 8;
-    {
-      const el = map.getCanvasContainer();
-      let down = null;   // { x, y } of the first contact, null when pinch/up
-      const at = (e) => (e.touches ? e.touches[0] : e);
-      const onDown = (e) => {
-        down = null;
-        if (!followActive()) return;
-        if (e.touches && e.touches.length !== 1) return;   // pinch/rotate
-        const p = at(e);
-        if (p) down = { x: p.clientX, y: p.clientY };
-      };
-      const onMove = (e) => {
-        if (!down || !followActive()) return;
-        if (e.touches && e.touches.length !== 1) { down = null; return; }
-        const p = at(e);
-        if (!p || Math.hypot(p.clientX - down.x, p.clientY - down.y) < FOLLOW_GESTURE_PX) return;
-        down = null;
-        followPaused = true;
-        setFollowButton('paused');
-        applyRotationMode();
-        stopFollowLoop();
-      };
-      const onUp = () => { down = null; };
-      el.addEventListener('touchstart', onDown, { passive: true });
-      el.addEventListener('touchmove', onMove, { passive: true });
-      el.addEventListener('touchend', onUp, { passive: true });
-      el.addEventListener('touchcancel', onUp, { passive: true });
-      el.addEventListener('mousedown', onDown);
-      el.addEventListener('mousemove', onMove);
-      el.addEventListener('mouseup', onUp);
-      el.addEventListener('mouseleave', onUp);
-    }
-
     // One entry per building; floors are listed underneath.
     // Protomaps (OpenStreetMap) archive the basemap style points at; osm.mjs
     // reads its `roads` layer for walkway geometry around the buildings.
@@ -6147,6 +4111,7 @@
       let shapes = await loadCachedOsm(bbox);
       if (!shapes) {
         try {
+          const { loadOsmShapes } = await import('./osm.mjs');
           const osm = await loadOsmShapes({ url: OSM_ARCHIVE_URL, bbox });
           shapes = osm.shapes;
           console.log(`OSM paths: ${osm.stats.ways} ways over ` +
@@ -6165,30 +4130,38 @@
     // main thread; the thread only runs the cheap `graphFromState`. Any worker
     // failure (unsupported, not deployed, crash, or hang) falls back to a
     // synchronous `buildGraph`, so boot never depends on the worker.
-    const navWorker = (() => {
-      try { return new Worker('./navgraph-worker.mjs', { type: 'module' }); }
-      catch { return null; }
-    })();
+    let navWorker = null;
     let navSeq = 0;
     const navPending = new Map();   // id -> {resolve, reject}
     const NAV_WORKER_TIMEOUT_MS = 20000;
-    if (navWorker) {
-      navWorker.onmessage = (e) => {
-        const { id, state, error } = e.data;
-        const job = navPending.get(id);
-        if (!job) return;
-        navPending.delete(id);
-        if (error) job.reject(new Error(error));
-        else job.resolve(state);
-      };
-      navWorker.onerror = () => {
-        for (const job of navPending.values()) job.reject(new Error('navgraph worker error'));
-        navPending.clear();
-      };
+
+    /** Lazily spawn the fallback worker; healthy bundle boots never create it. */
+    function ensureNavWorker() {
+      if (navWorker) return navWorker;
+      try {
+        const worker = new Worker('./navgraph-worker.mjs', { type: 'module' });
+        worker.onmessage = (e) => {
+          const { id, state, error } = e.data;
+          const job = navPending.get(id);
+          if (!job) return;
+          navPending.delete(id);
+          if (error) job.reject(new Error(error));
+          else job.resolve(state);
+        };
+        worker.onerror = () => {
+          navWorker = null;
+          for (const job of navPending.values()) job.reject(new Error('navgraph worker error'));
+          navPending.clear();
+        };
+        navWorker = worker;
+        return worker;
+      } catch { return null; }
     }
+
     /** Build one floor's navGraph, off-thread when possible. */
     function buildGraphAsync(walls, doors) {
-      if (!navWorker) return Promise.resolve(buildGraph(walls, doors));
+      const worker = ensureNavWorker();
+      if (!worker) return Promise.resolve(buildGraph(walls, doors));
       const id = ++navSeq;
       return new Promise((resolve, reject) => {
         const timer = setTimeout(() => {
@@ -6198,9 +4171,20 @@
           resolve: (state) => { clearTimeout(timer); resolve(state); },
           reject: (err) => { clearTimeout(timer); reject(err); },
         });
-        try { navWorker.postMessage({ id, walls, doors }); }
+        try { worker.postMessage({ id, walls, doors }); }
         catch (err) { navPending.delete(id); clearTimeout(timer); reject(err); }
       }).then((state) => graphFromState(state), () => buildGraph(walls, doors));
+    }
+
+    /** Wall line GeoJSON wrapped only when the map or fallback graph needs it. */
+    function wallFeatureCollection(lines) {
+      return {
+        type: 'FeatureCollection',
+        features: lines.map((line) => ({
+          type: 'Feature', properties: {},
+          geometry: { type: 'LineString', coordinates: line },
+        })),
+      };
     }
 
     async function loadFloor(buildingConfig, floor, preloadedData, bundleFloor = null) {
@@ -6219,13 +4203,6 @@
       // Physical doorways for Room Pin and interior-door blocking. This is
       // separate from `doorPoints` (leaf midpoints) used by the navGraph.
       const doorways = doorwaysFromShapes(data.shapes, toLL);
-      const wallFeatureCollection = {
-        type: 'FeatureCollection',
-        features: lines.map((line) => ({
-          type: 'Feature', properties: {},
-          geometry: { type: 'LineString', coordinates: line },
-        })),
-      };
 
       // Room-number labels: ONE array feeds both the displayed symbol layer
       // (created when the floor is first shown) and the search index, so the
@@ -6250,7 +4227,7 @@
       }
       const navGraph = bundleOk
         ? makeBundleGraph(bundleFloor)
-        : await buildGraphAsync(wallFeatureCollection, doorPoints);
+        : await buildGraphAsync(wallFeatureCollection(lines), doorPoints);
       // Portals (elevators/stairs) and doors are expensive to extract (doorway
       // clustering + flood fill). buildings-config.json caches them as DXF
       // points, so prefer that; fall back to extracting when absent.
@@ -6286,7 +4263,6 @@
         wallSourceId: `${base}-walls`,
         roomSourceId: `${base}-roomnumbers`,
         showRoomLabels: !!floor.showRoomLabels,
-        wallFC: wallFeatureCollection,
         labelFC: { type: 'FeatureCollection', features: roomLabels },
         navGraph,
         // Precomputed same-floor macro-node distance matrix from a v2 bundle.
@@ -6635,7 +4611,9 @@
       const before = map.getLayer('portals') ? 'portals'
         : map.getLayer('navigation-route') ? 'navigation-route' : undefined;
       if (!map.getSource(f.wallSourceId)) {
-        map.addSource(f.wallSourceId, { type: 'geojson', data: f.wallFC });
+        map.addSource(f.wallSourceId, {
+          type: 'geojson', data: wallFeatureCollection(f.obstacleLines ?? []),
+        });
         map.addLayer({
           id: f.wallLayerId,
           type: 'line',
@@ -6933,18 +4911,8 @@
         catch (err) { console.warn('building labels failed:', err); }
 
         statusText.textContent = 'Ready';
-        // A shared ?code= room link is an explicit destination: open with its
-        // pin instead of covering it with the first-load tour or the automatic
-        // calibration prompt.
-        if (deepLinkCode) {
-          handleDeepLink(deepLinkCode);
-        } else {
-          // First-time visitors get the tour, whose calibration page opens the
-          // real calibration modal. Returning users who skipped calibration can
-          // still be prompted directly.
-          if (tourSeen()) autoOpenCalibrationModal();
-          setTimeout(maybeStartTour, 900);
-        }
+        // A shared ?code= room link is an explicit destination: open with its pin.
+        if (deepLinkCode) handleDeepLink(deepLinkCode);
       } catch (err) {
         console.error('Failed to build navigation graph:', err);
         statusText.textContent = `Graph build failed: ${err?.message || err}`;

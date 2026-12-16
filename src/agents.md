@@ -185,33 +185,32 @@ in code, docs, deployment, and import-tool settings.
   drives the live marker from the arbiter (GPS + PDR). "I'm Here" stops GPS
   and taps a manual anchor (for when the fix is wrong); "My Location" starts
   GPS again.
-- `app.html` — on this branch the **minimal-nav two-point route planner**
-  (`const MINIMAL_NAV = true`): the same core routing/search modules and
-  retained live-navigation code, but GPS/PDR/compass controls, Follow, Room Pin,
-  door blocking, calibration modal/tour, heading/particle debug controls are
-  hidden or disabled. Visible UI: stacked A/B origin/destination bars with
-  Drop Pin buttons, both Search buttons committing both bars, place/room/
-  building search with ≥2-char suggestions, origin-only/destination-only
-  destination card, dropped pins, floor stepper, 2D/3D view, route card,
-  Route preference, Share (rooms only), and Show regions debug. Destination-only
-  search selects the destination floor and flies there; origin routing selects
-  the origin floor and fits the route bounds. Origin and destination 2D markers
-  stay visible across floors (`destinationRevealed` is legacy/no longer a
-  visibility gate). The route card has a total card toggle and
-  `From <origin> to <destination>` title; distance/time show in the status chip
-  and step rows (the old route-card meta row is gone). Global favorites remain
-  readable/starred in suggestions but Save/vote route controls are hidden;
-  Request an Addition is a raw link in both suggestion dropdowns. The retained
-  full-Navigator tour/calibration/Room Pin/blocked-door/live UI code is kept
-  for `main` and documented in `docs/apps.md` as dormant here. The first-load
-  tour's cooldown/Back/capability-based desktop filtering remain in that
-  retained code.
+- `app.html` — on this branch the **minimal-nav two-point route planner**:
+  the same core routing/search modules and dormant live-navigation
+  implementations, but GPS/PDR/compass controls, Follow, Room Pin, door
+  blocking and their listeners are hidden/not wired up. The first-load tour and
+  calibration workflow/modal were removed from `app.html`; Advanced Settings
+  contains only Route preference and Show regions debug. Visible UI: stacked
+  A/B origin/destination bars with Drop Pin buttons, both Search buttons
+  committing both bars, place/room/building search with ≥2-char suggestions,
+  origin-only/destination-only destination card, dropped pins, floor stepper,
+  2D/3D view, route card, Route preference, Share (rooms only), and Show
+  regions debug. Destination-only search selects the destination floor and flies
+  there; origin routing selects the origin floor and fits the route bounds.
+  Origin and destination 2D markers stay visible across floors
+  (`destinationRevealed` is legacy/no longer a visibility gate). The route card
+  has a total card toggle and `From <origin> to <destination>` title;
+  distance/time show in the status chip and step rows (the old route-card meta
+  row is gone). Route ETAs use the router's fixed nominal speeds (no stored
+  calibration/cadence). Global favorites remain readable/starred in suggestions
+  but Save/vote route controls are hidden; Request an Addition is a raw link in
+  both suggestion dropdowns. Dormant Room Pin/blocked-door/live code and the
+  dynamic-import boundary are documented in `docs/apps.md`.
   **Room deep links:** `?code=<building-code><room>` (SU112, BMH114A) resolve
   the room, switch to its floor, fly there, fill the destination bar and pin it
   as the destination. No route is planned on a cold load, but `lastDestHit` is
   set so adding an origin routes immediately. Unknown building/room statuses are
-  in the splash hide regex. Tour/calibration prompts are globally disabled by
-  `MINIMAL_NAV`, not just for deep links. See `docs/apps.md`.
+  in the splash hide regex. See `docs/apps.md`.
 - `places.mjs` — place nicknames and the shared room lookup used by
   `app.html`, `places.html`, `roompin.mjs` and smoke: `findBuilding` /
   `splitRoomQuery` / `findRoom` / `findRoomExact` / `doorwayFor`, `normRoom`,
@@ -431,12 +430,15 @@ measurements were taken) and load was once ~40 s. Fixes so far:
 4. **Selective floor drawing** — floor plans used to be added to the map for
    every floor at boot (visible), then hidden once the picker was ready, so all
    plans flashed during load and map time went to floors nobody viewed.
-   `loadFloor` now only returns the plan data (walls FC, room-label FC);
+   `loadFloor` returns the plan data (wall lines, room-label FC); the wall
+   `FeatureCollection` wrapper is built on demand in `ensureFloorLayers` or
+   only when a floor falls back to the on-device graph build, and
    `ensureFloorLayers` creates a floor's sources/layers the first time that
-   floor is actually drawn, and `applyFloorFilter` keeps only the selected
-   floor visible. Loading is still **eager** — JSON, navGraph, portals and the
-   room index are all built for every floor at boot; only the map layers are
-   on demand. Layers are inserted before `portals` so dots/route stay on top.
+   floor is actually drawn; `applyFloorFilter` keeps only the selected floor
+   visible. Loading is still **eager** — JSON, navGraph, portals and the room
+   index are all built for every floor at boot; only the map layers (and wall
+   GeoJSON wrappers) are on demand. Layers are inserted before `portals` so
+   dots/route stay on top.
 5. **Server compression + HTTP/2** — nginx was serving every text asset raw
    over HTTP/1.1. `gzip on` + explicit `gzip_types` (json/js/mjs/…) in the
    http block cuts the first load from ~13 MB to ~1 MB (historical pre-minification
@@ -470,7 +472,7 @@ measurements were taken) and load was once ~40 s. Fixes so far:
    during HTML parse. `app.html` has **no runtime Turf dependency**: the CDN
    script was removed and its few uses were replaced by the local `discRing`
    helper and hand-built GeoJSON Features (`location-heading`,
-   `wallFeatureCollection`, accuracy/avatar discs). (`index.html` still loads
+   lazy `wallFeatureCollection`, accuracy/avatar discs). (`index.html` still loads
    Turf for its calibration line-walk.) Measured from the live site: floor
    network 12.6 s serial raw → 1.3 s parallel gzipped.
 
@@ -803,9 +805,9 @@ and a learned "mouse sensor"/optical flow was judged the wrong tool for a
   map (green/red markers, straight-line distance via Turf), press Start, walk
   the line, press End → step length = distance / steps counted. Apply stores it
   to `StepLengthModel.base` and `localStorage['pdr-step-base']` (restored on
-  load). The panel has a "Done · Hide" button. In `app.html` the calibration
-  modal/method buttons are hidden in minimal-nav; the retained full-Navigator
-  calibration flow belongs to the non-minimal UI.
+  load). The panel has a "Done · Hide" button. The minimal-nav `app.html`
+  no longer imports this calibration flow and uses static router ETAs; the
+  module remains for `index.html`/other full Navigator builds.
 - **Heading calibration rides on the same walk.** During the line walk the
   device orientation is known (the phone points along start→end), so the panel
   also accumulates the mean heading and computes the offset from the line's
@@ -863,9 +865,10 @@ and a learned "mouse sensor"/optical flow was judged the wrong tool for a
   speed scale bias does not average away); a "calibrated" claim additionally
   needs ≥20 steps, ≥10 m, ≥2 segments and early/late agreement. The sidebar
   panel and the amber/green dot inside the "Calibrate walking model" button
-  (index.html/full Navigator; hidden in minimal-nav `app.html`) show the live
-  estimate, the confidence of being within ±6%, the 90% interval and the
-  speed/position weight mix - and it updates while the user walks,
+  (index.html/full Navigator; the minimal-nav `app.html` no longer imports or
+  initializes this flow) show the live estimate, the confidence of being within
+  ±6%, the 90% interval and the speed/position weight mix - and it updates while
+  the user walks,
   even before the first sample: current GPS accuracy and Doppler speed, the
   steps/duration of the current stretch, and the newest attempt's outcome or
   reject reason ("turned without pausing", "stretch too short", "stopped
@@ -1285,9 +1288,10 @@ nicknames, never a failed boot. Details, server setup and invariants:
 
 ## Room Pin ("Locate by room")
 
-On this branch `MINIMAL_NAV = true` hides `#room-pin-btn` and the live PDR
-controls, so the Room Pin UI path is dormant in `app.html`; the module and its
-tests remain active. `roompin.mjs` turns an **exact room number** into a manual
+On this branch `#room-pin-btn` and the live PDR controls are hidden in
+`app.html` with no listeners attached, and `roompin.mjs` is dynamically
+imported only in the dormant handler (not preloaded); the module and its tests
+remain active. `roompin.mjs` turns an **exact room number** into a manual
 PDR anchor just outside the room's door.
 `resolveRoomPin(building, hit, campusRouter)`:
 
@@ -1402,12 +1406,14 @@ Hard-won notes:
   follow loop uses plain trig (no Turf); compass/status DOM text is only
   written when it changes.
 - **navGraph builds run in a Worker** (`navgraph-worker.mjs`, one module worker
-  created at module load). `buildGraphState` is ~0.1-1.2 s per floor on desktop
+  spawned lazily on the first missing/stale-bundle fallback; healthy bundle
+  boots never create it). `buildGraphState` is ~0.1-1.2 s per floor on desktop
   (3-4x mobile) and boot once ran it synchronously for every floor (79 today;
   **~6.7 s** desktop / ~20 s+ mobile of frozen main thread in ~1 s chunks).
   Cached bundles now avoid the build for most floors; the worker remains the
   fallback for a missing/stale bundle and for the import tool.
-  `loadFloor` now `await`s `buildGraphAsync(wallFeatureCollection)`: the worker
+  `loadFloor` `await`s `buildGraphAsync(wallFeatureCollection(lines))` only on a
+  fallback (the bundle path never builds the wall wrapper): the worker
   returns the serializable state (the `blocked` raster is **transferred**, not
   copied) and the main thread only runs the cheap `graphFromState`. The state
   round-trips through structured clone with identical results (verified:
@@ -1422,27 +1428,28 @@ Hard-won notes:
   immediately in 3D (the layer is hidden there) and skips the O(count) rebuild +
   map upload unless `filter.version` changed (bumped in `seed`/`predict`), so a
   GPS-only estimate or a repeated render no longer re-uploads the cloud.
-- **`app.html` — minimal-nav Navigator frontend.** On this branch
-  `MINIMAL_NAV = true` makes it a two-point route planner rather than the full
-  live-navigation UI: A/B origin-destination bars, both Search buttons
-  committing both bars, Drop Pins, place/room/building search suggestions,
-  destination-card-without-origin, 2D/3D view, floor stepper, route preview
-  card (top-anchored expandable card with `From <origin> to <destination>` title
-  and tappable legs; the card has a separate chevron toggle and no route-meta
-  row), Share (rooms only), and Route preference. Distance/time live in the
-  status chip/step rows. `createPortalLayer` adds route-only `portals` dots plus
-  2D/3D `portal-labels` (2D labels flip with floor and click through to the
-  other connector floor; 3D directional labels, clicks no-op); building labels
-  use dark green `#1d6b3c` with no halo, minzoom 15.5, ESC shifted east; route
-  colours use fixed `LEVEL_HUES` (red 1, orange 2, green 3, blue 4; basements
-  dark slate). GPS/PDR/Follow/Room Pin/blocked doors/calibration/tour/heading-
-  lock/particle debug controls and the full Advanced Settings sections are
-  retained code but hidden or disabled (`maybeStartTour`/
-  `autoOpenCalibrationModal` return immediately; only Route preference and Show
-  regions debug are visible in Advanced Settings). The heading-field/snapper
-  feature is removed entirely. Saved favorites are read/indexed but Save/remove is
-  hidden; Request an Addition is a raw link in both suggestion dropdowns.
-  Relative URLs let the branch run under `/minimal-nav/`.
+- **`app.html` — minimal-nav Navigator frontend.** On this branch it is a
+  two-point route planner rather than the full live-navigation UI: A/B
+  origin-destination bars, both Search buttons committing both bars, Drop Pins,
+  place/room/building search suggestions, destination-card-without-origin, 2D/3D
+  view, floor stepper, route preview card (top-anchored expandable card with
+  `From <origin> to <destination>` title and tappable legs; the card has a
+  separate chevron toggle and no route-meta row), Share (rooms only), and Route
+  preference. Distance/time live in the status chip/step rows; ETAs use the
+  router's fixed nominal speeds. `createPortalLayer` adds route-only `portals`
+  dots plus 2D/3D `portal-labels` (2D labels flip with floor and click through
+  to the other connector floor; 3D directional labels, clicks no-op); building
+  labels use dark green `#1d6b3c` with no halo, minzoom 15.5, ESC shifted east;
+  route colours use fixed `LEVEL_HUES` (red 1, orange 2, green 3, blue 4;
+  basements dark slate). The first-load tour and calibration workflow
+  (autocal/anchorcal/height/GPS/indoor UI, stored `pdr-*` restoration) were
+  removed from `app.html`; only Route preference and Show regions debug are in
+  Advanced Settings. Dormant GPS/PDR/Follow/Room Pin/blocked-door code remains
+  but its controls are hidden and no listeners are attached at boot. The
+  heading-field/snapper feature is removed entirely. Saved favorites are
+  read/indexed but Save/remove is hidden; Request an Addition is a raw link in
+  both suggestion dropdowns. Relative URLs let the branch run under
+  `/minimal-nav/`.
 - **Loading status (`app.html`).** The splash mirrors the live status line
   while booting. Floor loading is time-sliced in ~16 ms budgets
   (`scheduler.yield()` / MessageChannel fallback) so status can paint without
@@ -1451,9 +1458,15 @@ Hard-won notes:
   campus-router build and map setup block the main thread, so the screen shows
   the prep message rather than freezing on the last floor count. The 3D
   structure (~96k features / ~31 MB GeoJSON) is built lazily on the first 3D
-  toggle, so boot stays 2D-only. The HTML preloads every statically imported
-  local module and loads no Turf CDN script; small circle/line GeoJSON
-  features are built locally (`discRing` and plain Feature objects).
+  toggle, so boot stays 2D-only. Wall FeatureCollections are built per displayed
+  floor (or per fallback build), not for all 79 floors; `labelFC` stays eager.
+  The fallback navgraph worker is spawned lazily only on a missing/stale bundle.
+  `autocal.mjs`, `anchorcal.mjs`, `roompin.mjs`, `osm.mjs`, `motion.mjs` and
+  `magnetometer.mjs` are no longer preloaded; `motion.mjs`/`roompin.mjs` are
+  dynamic imports in dormant handlers and `osm.mjs` only loads on a cache miss.
+  The HTML preloads every statically imported local module and loads no Turf CDN
+  script; small circle/line GeoJSON features are built locally (`discRing` and
+  plain Feature objects).
 - **Cached graph boot (`app.html`).** Each building's `graphUrl` bundle is
   fetched in parallel with the floor JSONs, gunzipped and decoded, then
   rehydrated with `makeBundleGraph(floor)` — **CSR-native**, no eager adjacency
