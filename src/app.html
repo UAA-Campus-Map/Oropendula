@@ -86,8 +86,9 @@
       /* A flex child of #topbar, so it sits below the search/floor/status rows
          instead of floating over them at mid-widths. */
       z-index: 1;
-      align-self: center;
-      width: min(94vw, 460px);
+      /* Full topbar width, matching the search rows end to end. */
+      align-self: stretch;
+      width: 100%;
       background: var(--surface);
       backdrop-filter: blur(18px) saturate(1.5);
       -webkit-backdrop-filter: blur(18px) saturate(1.5);
@@ -902,7 +903,6 @@
     /* ---- desktop -------------------------------------------------------- */
     @media (min-width: 900px) {
       #topbar { max-width: 540px; }
-      #route-card { align-self: flex-start; }
       #controls {
         top: calc(12px + var(--safe-t));
         bottom: auto;
@@ -2762,8 +2762,8 @@
       } else {
         // No origin yet: pin + card only, exactly like a searched destination.
         showDestinationCard({ ll: point.ll }, searchDest);
+        map.flyTo({ center: point.ll, zoom: Math.max(map.getZoom(), 18), duration: 700 });
       }
-      map.flyTo({ center: point.ll, zoom: Math.max(map.getZoom(), 18), duration: 700 });
       searchInput.blur();
     }
 

@@ -32,8 +32,9 @@ under a subpath such as `/minimal-nav/`.
 - **Route preview** is an expandable card in the `#topbar` flow (`showRoute` →
   `routePreviewSteps`/`routeStepEl`) with a separate chevron toggle and a
   `From <origin> to <destination>` title. It sits below the search bars,
-  floor stepper and status chip; on desktop it aligns to their left edge while
-  focused search suggestions stack above it (`z-index`). Tappable legs fly the
+  floor stepper and status chip and spans the full topbar width end to end with
+  the search rows; focused search suggestions stack above it (`z-index`).
+  Tappable legs fly the
   map to where each step happens and switch floors. Distance/time are reported
   in the status chip and per-step details; the old route-card meta row was
   removed.
