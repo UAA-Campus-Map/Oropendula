@@ -18,7 +18,8 @@ Follow, Room Pin, door blocking and their listeners are hidden/not wired up.
 The first-load tour and calibration workflow (height/GPS/indoor methods,
 autocal/anchorcal integration, stored step-length restoration and calibration
 modal) have been removed from `app.html`; only **Route preference** and
-**Show regions (debug)** live in the Advanced Settings modal. The
+**Show regions (debug)** live in the **Settings** modal, along with a project
+GitHub link. The
 heading-field/snapper feature is removed from the codebase entirely. The
 visible UI is the A/B origin-destination workflow, place/room search, dropped
 pins, floor stepper, 2D/3D view, route card, Route preference, Share and the
@@ -60,11 +61,14 @@ under a subpath such as `/minimal-nav/`.
   DOM markers remain visible in 2D even when their floor is not selected
   (`destinationRevealed` is legacy state, not a visibility gate). Tapping a
   route step still flies to it and switches floor.
-- **Route preference and Advanced Settings.** The settings cog opens the
-  **Advanced Settings** modal, which contains only **Route preference**
-  (`#portal-ignore-select`: both, stairs only, or elevators only, which
-  rebuilds the campus router) and **Show regions (debug)**. Calibration/tour
-  UI and live-nav debug sections are no longer in the markup.
+- **Settings modal.** The cog opens **Settings**, which contains:
+  - **Route preference** radio group (`input[name="route-preference"]`:
+    **Both**, **Stairs only**, or **Elevators only**), rebuilding the campus
+    router on change;
+  - **Map → Show regions**, the debug watershed overlay toggle; and
+  - **View project on GitHub** linking to
+    `https://github.com/UAA-Campus-Map/Oropendula`.
+  Calibration/tour UI and live-nav debug sections are no longer in the markup.
 - **Share Destination.** The Share button moves into the route header when a
   destination exists. Rooms get a `?code=<building><room>` link and use the Web
   Share API → Clipboard API → legacy textarea copy fallback, flashing “Link
@@ -138,7 +142,7 @@ no calibration/tour state or localStorage restoration runs at boot.
   `startMotion()` is ever called.
 
 ### Notable internals
-- **Debug region overlay:** Advanced Settings → **Show regions (debug)** paints
+- **Debug region overlay:** Settings → **Show regions** paints
   the watershed room/corridor territories in 4 colours over the selected floor
   (`watershed.mjs`). Only cells the navGraph can actually walk are coloured —
   walls, clearance, courtyards and outside bands stay transparent. Visual aid
@@ -354,8 +358,8 @@ and it paints the room/corridor territories in 4 colours, with:
 - a click-a-region popup with area and adjacent throats/widths.
 
 It is a debugging aid for door/region behaviour, not a production entry point.
-The same colouring is available inside `app.html` behind **Advanced Settings →
-Show regions (debug)**.
+The same colouring is available inside `app.html` behind **Settings →
+Show regions**.
 
 ## See also
 

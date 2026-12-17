@@ -199,8 +199,9 @@ in code, docs, deployment, and import-tool settings.
   the same core routing/search modules and dormant live-navigation
   implementations, but GPS/PDR/compass controls, Follow, Room Pin, door
   blocking and their listeners are hidden/not wired up. The first-load tour and
-  calibration workflow/modal were removed from `app.html`; Advanced Settings
-  contains only Route preference and Show regions debug. Visible UI: stacked
+  calibration workflow/modal were removed from `app.html`; the Settings
+  modal contains only Route preference radios and Show regions, plus a GitHub
+  link. Visible UI: stacked
   A/B origin/destination bars with Drop Pin buttons, both Search buttons
   committing both bars, place/room/building search with ≥2-char suggestions,
   origin-only/destination-only destination card, dropped pins, floor stepper,
@@ -1391,8 +1392,8 @@ Hard-won notes:
   (`pdr-particles` circle layer, fed by `ParticleFilter.points()`): one dot per
   particle, larger/darker with weight, so map-matching is visible as the cloud
   squeezing into corridors. It is off by default; in the full Navigator it is
-  enabled at Advanced Settings → Debug → **Show particle cloud (debug)**, but
-  on this branch that `.live-nav-only` toggle is hidden in minimal-nav. Created
+  enabled at Settings → Debug → **Show particle cloud (debug)**, but on this
+  branch that toggle is hidden in minimal-nav. Created
   lazily in `ensureParticleLayer()` (retried while the style loads). 2D only - flat dots
   sit at ground level and read wrong under a pitched 3D view (the 3D avatar
   remains, with its own spread-sized accuracy disc).
@@ -1463,8 +1464,8 @@ Hard-won notes:
   route colours use fixed `LEVEL_HUES` (red 1, orange 2, green 3, blue 4;
   basements dark slate). The first-load tour and calibration workflow
   (autocal/anchorcal/height/GPS/indoor UI, stored `pdr-*` restoration) were
-  removed from `app.html`; only Route preference and Show regions debug are in
-  Advanced Settings. Dormant GPS/PDR/Follow/Room Pin/blocked-door code remains
+  removed from `app.html`; only Route preference and Show regions are in
+  Settings (with a GitHub project link). Dormant GPS/PDR/Follow/Room Pin/blocked-door code remains
   but its controls are hidden and no listeners are attached at boot. The
   heading-field/snapper feature is removed entirely. Saved favorites are
   read/indexed but Save/remove is hidden; Request an Addition is a raw link in

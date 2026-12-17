@@ -701,19 +701,8 @@
     }
     #bottom-bar > * { pointer-events: auto; }
 
-    /* Settings cog on the Advanced Settings button (the calibration-state
-       badge is a live-positioning concept, hidden in this build). */
-    .cal-state-icon {
-      display: grid;
-      place-items: center;
-      width: 24px;
-      height: 24px;
-      color: var(--ink);
-    }
-    .cal-state-icon svg { width: 22px; height: 22px; }
-
-    /* ---- calibration modal ---------------------------------------------- */
-    #cal-modal, #room-pin-modal, #block-door-modal {
+    /* ---- settings modal --------------------------------------------------- */
+    #settings-modal, #room-pin-modal, #block-door-modal {
       position: fixed;
       inset: 0;
       z-index: 60;
@@ -789,31 +778,76 @@
       font-size: 15px;
     }
     .cal-input:focus-visible { outline: 3px solid color-mix(in srgb, var(--accent) 45%, transparent); outline-offset: 2px; }
-    /* Portal-preference dropdown in the Advanced panel. */
-    #portal-ignore-select {
-      min-height: 38px;
-      padding: 0 10px;
-      border: 1px solid var(--line);
-      border-radius: 10px;
-      background: var(--surface-solid);
-      color: var(--ink);
-      font: inherit;
-      font-size: 14px;
-      font-weight: 600;
-    }
-    #portal-ignore-select:focus-visible { outline: 3px solid color-mix(in srgb, var(--accent) 45%, transparent); outline-offset: 2px; }
     .cal-error { color: #dc2626; font-size: 13px; margin: 0; }
-    /* Toggle switch (anchor-based step refinement). */
-    .switch-row {
+    /* Settings rows. */
+    .settings-body { display: flex; flex-direction: column; gap: 16px; padding-bottom: 20px; }
+    .settings-section {
+      overflow: hidden;
+      border: 1px solid var(--line);
+      border-radius: 16px;
+      background: color-mix(in srgb, var(--ink) 3%, transparent);
+    }
+    .settings-heading {
+      padding: 12px 14px 6px;
+      color: var(--muted);
+      font-size: 11px;
+      font-weight: 800;
+      letter-spacing: 0.09em;
+      text-transform: uppercase;
+    }
+    .settings-option {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 11px 14px;
+      border-top: 1px solid var(--line);
+      cursor: pointer;
+    }
+    .settings-option input[type="radio"] {
+      flex: none;
+      width: 18px;
+      height: 18px;
+      margin: 0;
+      accent-color: var(--accent);
+    }
+    .settings-option:has(input:checked) { background: color-mix(in srgb, var(--accent) 8%, transparent); }
+    .settings-option-copy { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+    .settings-option-copy strong { font-size: 14px; font-weight: 700; }
+    .settings-option-copy small { color: var(--muted); font-size: 12px; line-height: 1.35; }
+    .settings-toggle {
       display: flex;
       align-items: center;
       justify-content: space-between;
       gap: 12px;
-      font-size: 14px;
-      font-weight: 600;
-      padding: 6px 0;
+      padding: 11px 14px;
+      border-top: 1px solid var(--line);
       cursor: pointer;
     }
+    .settings-toggle-copy { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+    .settings-toggle-copy strong { font-size: 14px; font-weight: 700; }
+    .settings-toggle-copy small { color: var(--muted); font-size: 12px; line-height: 1.35; }
+    .settings-link {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 9px;
+      min-height: 46px;
+      padding: 10px 14px;
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      background: var(--surface-solid);
+      color: var(--ink);
+      font-size: 14px;
+      font-weight: 700;
+      text-decoration: none;
+      transition: border-color 0.15s, background 0.15s;
+    }
+    .settings-link:hover {
+      border-color: color-mix(in srgb, var(--accent) 45%, var(--line));
+      background: color-mix(in srgb, var(--accent) 5%, var(--surface-solid));
+    }
+    .settings-link:focus-visible { outline: 3px solid color-mix(in srgb, var(--accent) 45%, transparent); outline-offset: 2px; }
+    .settings-link svg { flex: none; width: 19px; height: 19px; }
     .switch {
       appearance: none;
       -webkit-appearance: none;
@@ -841,13 +875,6 @@
     }
     .switch:checked { background: var(--accent); }
     .switch:checked::after { transform: translateX(20px); }
-    .info-section {
-      margin-top: 16px;
-      padding: 14px 16px;
-      background: color-mix(in srgb, var(--ink) 4%, transparent);
-      border: 1px solid var(--line);
-      border-radius: 16px;
-    }
     .info-label {
       font-size: 11px;
       font-weight: 800;
@@ -857,8 +884,6 @@
     }
     .info-value { margin-top: 6px; font-size: 15px; font-weight: 600; }
     .hint { margin: 6px 0 10px; font-size: 13px; line-height: 1.45; color: var(--muted); }
-    .cal-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 6px 0; font-size: 14px; }
-    .cal-val { font-weight: 600; color: var(--muted); font-variant-numeric: tabular-nums; }
     .cal-btn {
       min-height: 42px;
       padding: 0 16px;
@@ -888,7 +913,7 @@
       /* The 150px right offset existed to clear the (now hidden) right-edge
          control stack; the cog lives top-right, so the bar sits at the edge. */
       #bottom-bar { left: auto; right: calc(10px + var(--safe-r)); bottom: calc(18px + var(--safe-b)); }
-      #cal-modal { align-items: center; padding: 24px; }
+      #settings-modal { align-items: center; padding: 24px; }
     }
 
     @media (prefers-reduced-motion: reduce) {
@@ -1081,42 +1106,65 @@
         <path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/>
       </svg>
     </button>
-    <button id="menu-btn" class="control-btn icon-btn" title="Advanced Settings"
-            aria-label="Advanced Settings">
-      <span id="cal-state-icon" class="cal-state-icon" aria-label="Settings">
-        <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-          <path d="M19.14 12.94c.04-.3.06-.61.06-.94 0-.32-.02-.64-.07-.94l2.03-1.58a.49.49 0 0 0 .12-.61l-1.92-3.32a.49.49 0 0 0-.59-.22l-2.39.96c-.5-.38-1.03-.7-1.62-.94l-.36-2.54a.48.48 0 0 0-.48-.41h-3.84c-.24 0-.43.17-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96a.49.49 0 0 0-.59.22L2.74 8.87c-.12.21-.08.47.12.61l2.03 1.58c-.05.3-.09.63-.09.94s.02.64.07.94l-2.03 1.58a.49.49 0 0 0-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32a.49.49 0 0 0-.12-.61l-2.01-1.58zM12 15.6a3.6 3.6 0 1 1 0-7.2 3.6 3.6 0 0 1 0 7.2z"/>
-        </svg>
-      </span>
+    <button id="menu-btn" class="control-btn icon-btn" title="Settings"
+            aria-label="Settings" aria-haspopup="dialog"
+            aria-controls="settings-modal">
+      <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+        <path d="M19.14 12.94c.04-.3.06-.61.06-.94 0-.32-.02-.64-.07-.94l2.03-1.58a.49.49 0 0 0 .12-.61l-1.92-3.32a.49.49 0 0 0-.59-.22l-2.39.96c-.5-.38-1.03-.7-1.62-.94l-.36-2.54a.48.48 0 0 0-.48-.41h-3.84c-.24 0-.43.17-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96a.49.49 0 0 0-.59.22L2.74 8.87c-.12.21-.08.47.12.61l2.03 1.58c-.05.3-.09.63-.09.94s.02.64.07.94l-2.03 1.58a.49.49 0 0 0-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32a.49.49 0 0 0-.12-.61l-2.01-1.58zM12 15.6a3.6 3.6 0 1 1 0-7.2 3.6 3.6 0 0 1 0 7.2z"/>
+      </svg>
     </button>
   </div>
 
-  <!-- Advanced Settings modal: routing preference + debug region overlay. -->
-  <div id="cal-modal" hidden>
+  <!-- Settings modal: route preference, debug regions and project link. -->
+  <div id="settings-modal" hidden>
     <div class="modal-backdrop" data-close></div>
-    <div class="modal-panel" role="dialog" aria-modal="true" aria-labelledby="cal-modal-title">
+    <div class="modal-panel" role="dialog" aria-modal="true" aria-labelledby="settings-title">
       <div class="modal-head">
-        <h2 id="cal-modal-title">Advanced Settings</h2>
-        <button id="cal-close" class="modal-close" aria-label="Close">&times;</button>
+        <h2 id="settings-title">Settings</h2>
+        <button id="settings-close" class="modal-close" aria-label="Close">&times;</button>
       </div>
-      <div class="modal-body">
-        <p class="modal-lead" id="cal-lead">Route options</p>
-        <div class="info-section">
-          <div class="info-label">Routing</div>
-          <div class="cal-row">
-            <span>Route preference</span>
-            <select id="portal-ignore-select" aria-label="Route preference">
-              <option value="both" selected>both</option>
-              <option value="stairs">Stairs only</option>
-              <option value="elevator">elevators only</option>
-            </select>
-          </div>
-        </div>
-        <div class="info-label" style="margin-top:8px">Debug</div>
-        <label class="switch-row">
-          <span>Show regions (debug)</span>
-          <input type="checkbox" id="regions-toggle" class="switch" />
-        </label>
+      <div class="modal-body settings-body">
+        <section class="settings-section" aria-labelledby="route-pref-heading">
+          <div class="settings-heading" id="route-pref-heading">Route preference</div>
+          <label class="settings-option">
+            <input type="radio" name="route-preference" value="both" checked />
+            <span class="settings-option-copy">
+              <strong>Both</strong>
+              <small>Allow stairs and elevators</small>
+            </span>
+          </label>
+          <label class="settings-option">
+            <input type="radio" name="route-preference" value="stairs" />
+            <span class="settings-option-copy">
+              <strong>Stairs only</strong>
+              <small>Prefer stairwells over elevators</small>
+            </span>
+          </label>
+          <label class="settings-option">
+            <input type="radio" name="route-preference" value="elevator" />
+            <span class="settings-option-copy">
+              <strong>Elevators only</strong>
+              <small>Prefer elevators over stairwells</small>
+            </span>
+          </label>
+        </section>
+        <section class="settings-section" aria-labelledby="map-settings-heading">
+          <div class="settings-heading" id="map-settings-heading">Map</div>
+          <label class="settings-toggle">
+            <span class="settings-toggle-copy">
+              <strong>Show regions</strong>
+              <small>Debug overlay for room and corridor territories</small>
+            </span>
+            <input type="checkbox" id="regions-toggle" class="switch" />
+          </label>
+        </section>
+        <a class="settings-link" href="https://github.com/UAA-Campus-Map/Oropendula"
+           target="_blank" rel="noopener noreferrer">
+          <svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+            <path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0 0 16 8c0-4.42-3.58-8-8-8z"/>
+          </svg>
+          <span>View project on GitHub</span>
+        </a>
       </div>
     </div>
   </div>
@@ -1275,7 +1323,7 @@
     // is on another floor; cleared on the next manual floor change.
     let destinationRevealed = false;
     let is3D = false;            // starts in 2D; toggled by the view button
-    let showRegions = false;     // DEBUG: watershed region overlay (Advanced -> Debug)
+    let showRegions = false;     // DEBUG: watershed region overlay (Settings -> Map)
     let showParticles = false;   // DEBUG: particle dots (production shows the accuracy radius)
     let headingLockEnabled = false;  // DEBUG: camera bearing follows the compass
     let lastHeadingLockPaint = -Infinity;
@@ -1390,8 +1438,8 @@
     }
     const regionsToggle = document.getElementById('regions-toggle');
 
-    // Advanced Settings modal elements.
-    const calModal = document.getElementById('cal-modal');
+    // Settings modal elements.
+    const settingsModal = document.getElementById('settings-modal');
 
     // Event listeners
 
@@ -1542,33 +1590,38 @@
       renderEstimate(locator.arbiter.estimate(performance.now()));
     }
 
-    // Advanced Settings modal + debug controls.
+    // Settings modal + controls.
     menuBtn.addEventListener('click', openSettingsModal);
-    document.getElementById('cal-close').addEventListener('click', closeSettingsModal);
-    calModal.querySelector('.modal-backdrop').addEventListener('click', closeSettingsModal);
+    document.getElementById('settings-close').addEventListener('click', closeSettingsModal);
+    settingsModal.querySelector('.modal-backdrop').addEventListener('click', closeSettingsModal);
     document.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape' && !calModal.hidden) closeSettingsModal();
+      if (e.key === 'Escape' && !settingsModal.hidden) closeSettingsModal();
     });
 
-    // DEBUG: watershed region overlay (Advanced -> Debug). Visual aid only.
+    // DEBUG: watershed region overlay (Settings -> Map -> Show regions).
     regionsToggle.addEventListener('change', () => {
       showRegions = regionsToggle.checked;
       updateRegionOverlay();
     });
-    document.getElementById('portal-ignore-select').addEventListener('change', () => {
-      // The dropdown names the ONLY type to use; the router takes the type to
+    function setPortalPreference(value) {
+      // The radio names the ONLY type to use; the router takes the type to
       // IGNORE, so invert it ("Stairs only" -> ignore elevators).
-      const v = document.getElementById('portal-ignore-select').value;
-      ignorePortals = v === 'stairs' ? 'elevator' : v === 'elevator' ? 'stairs' : null;
+      ignorePortals = value === 'stairs' ? 'elevator'
+        : value === 'elevator' ? 'stairs' : null;
       if (!buildings.length) return;             // still loading; build uses it
       campusRouter = buildCampusRouter(buildings, osmShapes, ignorePortals);
       window.campusRouter = campusRouter;
       lastReroute = null;                        // re-plan the live route now
       rerouteFromEstimate();
-    });
+    }
+    for (const input of document.querySelectorAll('input[name="route-preference"]')) {
+      input.addEventListener('change', () => {
+        if (input.checked) setPortalPreference(input.value);
+      });
+    }
 
-    function openSettingsModal() { calModal.hidden = false; }
-    function closeSettingsModal() { calModal.hidden = true; }
+    function openSettingsModal() { settingsModal.hidden = false; }
+    function closeSettingsModal() { settingsModal.hidden = true; }
 
     // Registration math (metresPerDegree, dxfCoordsToLonLat, DXF_SCALE,
     // makeToLL) lives in geo.mjs - shared with smoke.mjs and import.html.
@@ -3370,7 +3423,7 @@
     // Draws the PDR particle filter's cloud - where the pedestrian *could* be -
     // as dots sized/darkened by particle weight. Production shows the accuracy
     // radius instead (updateAccuracyRadius); these dots are a diagnostic
-    // overlay behind Advanced Settings -> Debug -> Show particle cloud.
+    // overlay behind Settings -> Map -> Show regions (debug).
     // Created lazily and refreshed on every estimate; the WHOLE cloud is drawn,
     // only the update rate is throttled so it never keeps up with the sensors.
     let lastParticlePaint = -Infinity;
@@ -4511,7 +4564,7 @@
      * floor JSON, navGraph and portals are all loaded eagerly. Inserted below
      * 'portals' so dots and the route stay on top.
      */
-    // --- DEBUG: watershed region overlay (Advanced -> Debug) -----------------
+    // --- DEBUG: watershed region overlay (Settings -> Map -> Show regions) ---
     // Visual aid only: paints the watershed room/corridor territories in 4
     // colours over the selected floor. No labels, boundaries or other layers.
     // Off by default; computed lazily and cached per floor.
