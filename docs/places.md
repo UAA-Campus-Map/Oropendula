@@ -142,8 +142,9 @@ it.
   while the floors load.
 - Suggestion buttons `preventDefault` on `pointerdown` so the input keeps
   focus and its `blur` does not hide the list before the click lands.
-- `#topbar:focus-within` raises the top bar above the route card so the
-  dropdown overlaps it.
+- Suggestions stay above the route card: the focused `.search-row` gets a
+  higher `z-index` than the card, and `#topbar:focus-within` raises the whole
+  bar above map controls.
 - `node smoke.mjs places` (fast, no navGraph build): matching and ranking,
   targets, validation, room lookup on a synthetic building, and every shipped
   `places.json` entry resolving on the registered floors.

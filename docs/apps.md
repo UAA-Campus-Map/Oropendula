@@ -29,11 +29,14 @@ safe-area insets, and subtle haptics. `app.html` loads its config, style,
 PMTiles archive, worker and modules via **relative URLs**, so it can be hosted
 under a subpath such as `/minimal-nav/`.
 
-- **Route preview** is a top-anchored expandable card (`showRoute` →
+- **Route preview** is an expandable card in the `#topbar` flow (`showRoute` →
   `routePreviewSteps`/`routeStepEl`) with a separate chevron toggle and a
-  `From <origin> to <destination>` title. Tappable legs fly the map to where
-  each step happens and switch floors. Distance/time are reported in the status
-  chip and per-step details; the old route-card meta row was removed.
+  `From <origin> to <destination>` title. It sits below the search bars,
+  floor stepper and status chip; on desktop it aligns to their left edge while
+  focused search suggestions stack above it (`z-index`). Tappable legs fly the
+  map to where each step happens and switch floors. Distance/time are reported
+  in the status chip and per-step details; the old route-card meta row was
+  removed.
 - **Two-point (A/B) routing.** Two stacked search bars provide the origin
   (`#origin-input`, green A badge, `#origin-pin`) and destination
   (`#search-input`, B badge, `#dest-pin`), each with its own Search button and

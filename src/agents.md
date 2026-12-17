@@ -1454,9 +1454,11 @@ Hard-won notes:
   two-point route planner rather than the full live-navigation UI: A/B
   origin-destination bars, both Search buttons committing both bars, Drop Pins,
   place/room/building search suggestions, destination-card-without-origin, 2D/3D
-  view, floor stepper, route preview card (top-anchored expandable card with
-  `From <origin> to <destination>` title and tappable legs; the card has a
-  separate chevron toggle and no route-meta row), Share (rooms only), and Route
+  view, floor stepper, route preview card (in-flow expandable child of
+  `#topbar` below the search/floor/status rows, left-aligned on desktop;
+  `From <origin> to <destination>` title and tappable legs; separate chevron
+  toggle and no route-meta row; search suggestions stack above it), Share
+  (rooms only), and Route
   preference. Distance/time live in the status chip/step rows; ETAs use the
   router's fixed nominal speeds. `createPortalLayer` adds route-only `portals`
   dots plus 2D/3D `portal-labels` (2D labels flip with floor and click through

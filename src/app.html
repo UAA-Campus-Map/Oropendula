@@ -83,11 +83,10 @@
 
     /* ---- route preview card (top, expandable) --------------------------- */
     #route-card {
-      position: absolute;
-      z-index: 22;
-      top: calc(188px + var(--safe-t));
-      left: 50%;
-      transform: translateX(-50%);
+      /* A flex child of #topbar, so it sits below the search/floor/status rows
+         instead of floating over them at mid-widths. */
+      z-index: 1;
+      align-self: center;
       width: min(94vw, 460px);
       background: var(--surface);
       backdrop-filter: blur(18px) saturate(1.5);
@@ -98,7 +97,7 @@
       overflow: hidden;
       animation: drop 0.28s cubic-bezier(0.32, 0.72, 0, 1);
     }
-    @keyframes drop { from { opacity: 0; transform: translate(-50%, -12px); } to { opacity: 1; transform: translate(-50%, 0); } }
+    @keyframes drop { from { opacity: 0; transform: translateY(-12px); } to { opacity: 1; transform: none; } }
     .route-head {
       display: flex;
       align-items: center;
@@ -285,10 +284,6 @@
     .step-dot.muted { background: var(--muted); box-shadow: none; }
     .step-text { font-size: 14px; font-weight: 700; }
     .step-sub { margin-top: 1px; font-size: 12px; font-weight: 600; color: var(--muted); font-variant-numeric: tabular-nums; }
-    @media (min-width: 900px) {
-      #route-card { top: calc(140px + var(--safe-t)); }
-    }
-
     /* ---- splash --------------------------------------------------------- */
     #splash {
       position: absolute;
@@ -366,6 +361,7 @@
     /* A/B stop badges to the left of each search bar, joined by a down arrow
        that reads as "from A to B". */
     .search-row {
+      position: relative;
       display: flex;
       align-items: center;
       gap: 8px;
@@ -519,6 +515,7 @@
 
     /* ---- place suggestions (dropdown under the search box) --------------- */
     #topbar:focus-within { z-index: 30; }   /* the list overlaps the route card */
+    /* Positioned rows raise above the route card while suggestions are open. */
     .search-row:focus-within { z-index: 3; }
     .search-control { position: relative; }
     #search-suggest, #origin-suggest {
@@ -905,6 +902,7 @@
     /* ---- desktop -------------------------------------------------------- */
     @media (min-width: 900px) {
       #topbar { max-width: 540px; }
+      #route-card { align-self: flex-start; }
       #controls {
         top: calc(12px + var(--safe-t));
         bottom: auto;
@@ -1018,54 +1016,53 @@
         <span id="status-text">Loading…</span>
       </div>
     </div>
+    <div id="route-card" hidden>
+      <div class="route-head">
+        <span class="route-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor"
+               stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M3 11l18-8-8 18-2-8-8-2z"/>
+          </svg>
+        </span>
+        <span class="route-body">
+          <span id="route-title" class="route-title">Route</span>
+        </span>
+        <!-- Actions and the toggle are peers: nothing can cover Share. -->
+        <span id="route-actions" class="route-actions"></span>
+        <button id="route-toggle" class="route-toggle" type="button"
+                aria-expanded="false" aria-label="Expand route details"
+                title="Expand route details">
+          <svg class="route-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+               stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M6 9l6 6 6-6"/>
+          </svg>
+        </button>
+      </div>
+      <!-- Destination actions live in the header row so the card stays short. -->
+      <div id="route-fav" class="route-fav" hidden>
+        <button id="fav-btn" class="fav-btn" type="button" hidden>☆ Save</button>
+        <form id="fav-form" class="fav-form" hidden>
+          <input id="fav-name" maxlength="60" autocomplete="off"
+                 placeholder="What do you call it?" aria-label="Name for this place" />
+          <button type="submit">Save</button>
+        </form>
+        <a id="vote-link" class="vote-link" target="_blank" rel="noopener" hidden>Request an Addition</a>
+        <button id="share-btn" class="share-btn" type="button" hidden
+                title="Copy a link to this room">
+          <svg class="share-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+               stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"
+               aria-hidden="true">
+            <circle cx="18" cy="5" r="3"></circle>
+            <circle cx="6" cy="12" r="3"></circle>
+            <circle cx="18" cy="19" r="3"></circle>
+            <path d="M8.6 13.5l6.8 4M15.4 6.5l-6.8 4"></path>
+          </svg>
+          <span class="share-label">Share Destination</span>
+        </button>
+      </div>
+      <div id="route-steps" class="route-steps"></div>
+    </div>
   </header>
-
-  <div id="route-card" hidden>
-    <div class="route-head">
-      <span class="route-icon" aria-hidden="true">
-        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor"
-             stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-          <path d="M3 11l18-8-8 18-2-8-8-2z"/>
-        </svg>
-      </span>
-      <span class="route-body">
-        <span id="route-title" class="route-title">Route</span>
-      </span>
-      <!-- Actions and the toggle are peers: nothing can cover Share. -->
-      <span id="route-actions" class="route-actions"></span>
-      <button id="route-toggle" class="route-toggle" type="button"
-              aria-expanded="false" aria-label="Expand route details"
-              title="Expand route details">
-        <svg class="route-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-             stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <path d="M6 9l6 6 6-6"/>
-        </svg>
-      </button>
-    </div>
-    <!-- Destination actions live in the header row so the card stays short. -->
-    <div id="route-fav" class="route-fav" hidden>
-      <button id="fav-btn" class="fav-btn" type="button" hidden>☆ Save</button>
-      <form id="fav-form" class="fav-form" hidden>
-        <input id="fav-name" maxlength="60" autocomplete="off"
-               placeholder="What do you call it?" aria-label="Name for this place" />
-        <button type="submit">Save</button>
-      </form>
-      <a id="vote-link" class="vote-link" target="_blank" rel="noopener" hidden>Request an Addition</a>
-      <button id="share-btn" class="share-btn" type="button" hidden
-              title="Copy a link to this room">
-        <svg class="share-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-             stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"
-             aria-hidden="true">
-          <circle cx="18" cy="5" r="3"></circle>
-          <circle cx="6" cy="12" r="3"></circle>
-          <circle cx="18" cy="19" r="3"></circle>
-          <path d="M8.6 13.5l6.8 4M15.4 6.5l-6.8 4"></path>
-        </svg>
-        <span class="share-label">Share Destination</span>
-      </button>
-    </div>
-    <div id="route-steps" class="route-steps"></div>
-  </div>
 
   <!-- Primary actions: mode + follow (text), locate / anchor / calibrate (icons). -->
   <div id="bottom-bar">
