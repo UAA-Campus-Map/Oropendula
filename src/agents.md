@@ -1362,9 +1362,10 @@ Hard-won notes:
   of the current route (stairs orange, elevators purple), so unrelated
   stairwells never clutter the map. 2D shows a dot on either floor the leg joins
   (`fromFloor`/`toFloor` filter) and `portal-labels` read “Stairs to floor N” /
-  “Elevator to floor N”, flipping with the selected floor; clicking either icon
-  or label in 2D jumps the floor picker to the connector's other end (no-op in
-  3D). 3D hides the dots but keeps directional labels (“stairs, floor x to y”)
+  “Elevator to floor N” on the departure floor and “Stairs from floor N” /
+  “Elevator from floor N” on the arrival floor, in travel order; clicking
+  either icon or label in 2D jumps the floor picker to the connector's other
+  end (no-op in 3D). 3D hides the dots but keeps directional labels (“stairs, floor x to y”)
   with a lifted text offset; the riser carries the vertical leg. Doors are not
   drawn.
 - Route colour encodes the floor with fixed `LEVEL_HUES` (**red 1, orange 2,

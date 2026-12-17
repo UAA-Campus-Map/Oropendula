@@ -2049,13 +2049,19 @@
               ? `${kind}, floor ${portalFloorToken(a)} to ${portalFloorToken(b)}`
               : (b ? `${kind}, floor ${portalFloorToken(b)}`
                    : (a ? `${kind}, floor ${portalFloorToken(a)}` : ''));
-            // 2D uses the original label: "Stairs to floor N" pointing at the
-            // other end of the connector, flipping with the selected floor.
-            const from = String(s.fromFloor ?? '');
-            const to = String(s.toFloor ?? '');
-            const target = from === sel ? to : to === sel ? from : to;
-            const label2d = target
-              ? `${kindCap} to floor ${portalFloorToken(target)}` : '';
+            // 2D direction follows travel order: on the floor the connector
+            // leaves, point forward ("Stairs to floor N"); on the floor it
+            // arrives at, say where the route came from ("Stairs from floor N").
+            const departure = a ?? String(s.fromFloor ?? '');
+            const arrival = b ?? String(s.toFloor ?? '');
+            let label2d = '';
+            if (departure && arrival && departure !== arrival) {
+              if (sel === departure) {
+                label2d = `${kindCap} to floor ${portalFloorToken(arrival)}`;
+              } else if (sel === arrival) {
+                label2d = `${kindCap} from floor ${portalFloorToken(departure)}`;
+              }
+            }
             return {
               type: 'Feature',
               properties: {
@@ -4830,8 +4836,8 @@
             ['==', ['get', 'fromFloor'], floorId],
             ['==', ['get', 'toFloor'], floorId]]);
         }
-        // 3D keeps the directional "stairs, floor x to y"; 2D uses the
-        // original "Stairs to floor N" that flips with the selected floor.
+        // 3D keeps the directional "stairs, floor x to y"; 2D follows the
+        // selected floor with "Stairs to/from floor N" in travel order.
         map.setLayoutProperty('portal-labels', 'text-field',
           ['get', is3D ? 'label' : 'label2d']);
         // In a pitched 3D view the symbol anchors at ground elevation; lift it

@@ -76,8 +76,10 @@ under a subpath such as `/minimal-nav/`.
   “Only rooms can be shared” tooltip.
 - **2D/3D map presentation.** `createPortalLayer()` creates the route-only
   `portals` source plus `portal-labels`. In 2D, connector labels read “Stairs
-  to floor N”/“Elevator to floor N”, follow the selected floor, and clicking a
-  connector icon or label switches to the other end's floor. In 3D, all
+  to floor N”/“Elevator to floor N” on the departure floor and “Stairs from
+  floor N”/“Elevator from floor N” on the arrival floor, following the selected
+  floor, and clicking a connector icon or label switches to the other end's
+  floor. In 3D, all
   connector labels are shown with directional “stairs, floor x to y” text and
   lifted offset (clicks are a no-op). Building name/code labels appear at
   `BUILDING_LABEL_MIN_ZOOM = 15.5`, dark green `#1d6b3c` with no halo, with the
